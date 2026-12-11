@@ -19,7 +19,7 @@ def identify_usage_segments(data, metric=None, metric_str=None, version="12w", r
                           threshold=None, width=None, max_window=None, power_thres=None):
     """Segment employees into usage-based groups.
 
-    Classifies each person-week as a Power User, Habitual User, Novice
+    Classifies person-weeks as a Power User, Habitual User, Novice
     User, Low User, or Non-user, based on a rolling weekly average of the
     target metric and a habit rule counting how many weeks in the rolling
     window had qualifying activity.  In the ``"12w"`` and ``"4w"``
@@ -27,12 +27,19 @@ def identify_usage_segments(data, metric=None, metric_str=None, version="12w", r
     ``version=None``, the supplied ``threshold`` determines whether a
     week qualifies.
 
+    The definitions below assume one observation per person per week.
+    Rolling windows count consecutive rows for each person, not calendar
+    weeks. Missing weeks are not filled, so gaps can cause older
+    observations to be included in a window and affect both averages and
+    habit detection.
+
     **Segment definitions (12-week version)**
 
     Conditions are evaluated in order, and the first match wins:
 
     1. **Power User** - had an action in at least 9 of the trailing 12
-       weeks *and* a rolling 12-week weekly average of 15 or more actions.
+       weeks *and* a rolling 12-week weekly average at or above
+       ``power_thres`` (15 by default).
     2. **Habitual User** - had an action in at least 9 of the trailing 12
        weeks, but below the Power User volume threshold.
     3. **Novice User** - rolling 12-week weekly average of at least 1,
@@ -47,7 +54,8 @@ def identify_usage_segments(data, metric=None, metric_str=None, version="12w", r
     habit rule requires an action in all 4 of the trailing 4 weeks:
 
     1. **Power User** - an action in 4 of the trailing 4 weeks and a
-       rolling 4-week weekly average of 15 or more actions.
+       rolling 4-week weekly average at or above ``power_thres`` (15 by
+       default).
     2. **Habitual User** - an action in 4 of the trailing 4 weeks, below
        the Power User volume threshold.
     3. **Novice User** - rolling 4-week weekly average of at least 1,
@@ -70,6 +78,11 @@ def identify_usage_segments(data, metric=None, metric_str=None, version="12w", r
     weeks in a panel and recent entrants can therefore be classified as
     Novice or Low Users even when their observed activity is high, simply
     because there is not yet enough history to satisfy the habit rule.
+    For a single metric, an all-missing rolling window is unclassified
+    (``None``) and excluded from tables and plots. A plot cannot be
+    generated when no rows are classified. With ``metric_str``, missing
+    values are skipped when summing each row, and an all-missing row sums
+    to zero, which can result in a Non-user classification.
 
     Parameters
     ----------
@@ -82,10 +95,10 @@ def identify_usage_segments(data, metric=None, metric_str=None, version="12w", r
         Provide exactly one of *metric* or *metric_str*.
     version : str or None, default "12w"
         ``"12w"`` for 12-week rolling, ``"4w"`` for 4-week rolling, or
-        ``None`` for custom parameters.  Note that when *return_type* is
-        ``"data"`` both the 12-week and 4-week segments are returned
-        regardless of *version*; *version* selects which column is used
-        for ``"plot"`` and ``"table"``.
+        ``None`` for custom parameters.  For either preset, ``"data"``
+        returns both the 12-week and 4-week segments; *version* selects
+        which column is used for ``"plot"`` and ``"table"``.  With
+        ``None``, only the custom segment is returned.
     return_type : str, default "data"
         ``"data"`` for a classified DataFrame, ``"plot"`` for a stacked
         bar chart, or ``"table"`` for a summary pivot table.
@@ -121,10 +134,11 @@ def identify_usage_segments(data, metric=None, metric_str=None, version="12w", r
           ``IsHabitCustom``, and ``UsageSegments``.
         - ``"plot"``: a stacked bar chart of the proportion of users in
           each segment over time.
-        - ``"table"``: a pivot table with one row per ``MetricDate`` and
-          one column per segment (``Non-user``, ``Low User``,
-          ``Novice User``, ``Habitual User``, ``Power User``), where the
-          values are counts of distinct ``PersonId`` values.
+        - ``"table"``: a pivot table with one row per ``MetricDate``
+          containing classified data and one column per segment
+          (``Non-user``, ``Low User``, ``Novice User``,
+          ``Habitual User``, ``Power User``), where the values are counts
+          of distinct ``PersonId`` values.
 
     Examples
     --------

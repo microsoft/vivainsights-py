@@ -58,24 +58,45 @@ class TestIdentifyUsageSegments(unittest.TestCase):
             'MetricDate': pd.date_range('2023-01-01', periods=12, freq='W'),
             'test_metric': [14] * 12
         })
-        default_result = identify_usage_segments(
-            data.copy(),
-            metric='test_metric',
-            version='12w',
-            return_type='data'
+        for version in ('12w', '4w'):
+            with self.subTest(version=version):
+                default_result = identify_usage_segments(
+                    data.copy(),
+                    metric='test_metric',
+                    version=version,
+                    return_type='data'
+                )
+                override_result = identify_usage_segments(
+                    data.copy(),
+                    metric='test_metric',
+                    version=version,
+                    return_type='data',
+                    power_thres=14
+                )
+
+                for segment in ('UsageSegments_12w', 'UsageSegments_4w'):
+                    self.assertEqual(default_result.iloc[-1][segment], 'Habitual User')
+                    self.assertEqual(override_result.iloc[-1][segment], 'Power User')
+
+    def test_missing_single_and_multiple_metrics(self):
+        data = pd.DataFrame({
+            'PersonId': ['P1'],
+            'MetricDate': pd.to_datetime(['2023-01-01']),
+            'metric_a': [np.nan],
+            'metric_b': [np.nan]
+        })
+
+        single = identify_usage_segments(data.copy(), metric='metric_a', version='4w')
+        multiple = identify_usage_segments(
+            data.copy(), metric_str=['metric_a', 'metric_b'], version='4w'
         )
-        override_result = identify_usage_segments(
-            data.copy(),
-            metric='test_metric',
-            version='12w',
-            return_type='data',
-            power_thres=14
+        table = identify_usage_segments(
+            data.copy(), metric='metric_a', version='4w', return_type='table'
         )
 
-        self.assertEqual(default_result.iloc[-1]['UsageSegments_12w'], 'Habitual User')
-        self.assertEqual(override_result.iloc[-1]['UsageSegments_12w'], 'Power User')
-        self.assertEqual(default_result.iloc[-1]['UsageSegments_4w'], 'Habitual User')
-        self.assertEqual(override_result.iloc[-1]['UsageSegments_4w'], 'Power User')
+        self.assertIsNone(single.iloc[0]['UsageSegments_4w'])
+        self.assertEqual(multiple.iloc[0]['UsageSegments_4w'], 'Non-user')
+        self.assertTrue(table.empty)
 
     def test_identify_usage_segments_custom_data(self):
         """Test custom parameters version returns data correctly."""
