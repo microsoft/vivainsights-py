@@ -523,7 +523,7 @@ vi.identify_inactiveweeks(vi.load_pq_data(), sd=2, return_type="text")
 - **Function**: [`identify_holidayweeks()`](https://microsoft.github.io/vivainsights-py/_api/vivainsights.identify_holidayweeks.html)
 - **Use when**: find holiday weeks; exclude vacation periods; remove weeks with unusually low collaboration
 - **Input**: Person-period query
-- **Columns**: fixed: `MetricDate`
+- **Columns**: fixed: `MetricDate`; selected: `metric`
 - **Returns**: Text summary, plot, flagged weeks, or cleaned data
 - **Privacy**: Weekly aggregates only; apply disclosure policy before sharing.
 - **Related**: `identify_inactiveweeks()`, `identify_outlier()`
@@ -532,7 +532,7 @@ vi.identify_inactiveweeks(vi.load_pq_data(), sd=2, return_type="text")
 ```python
 import vivainsights as vi
 
-vi.identify_holidayweeks(vi.load_pq_data(), sd=1, return_type="text")
+vi.identify_holidayweeks(vi.load_pq_data(), metric="Meeting_hours", sd=1, return_type="text")
 ```
 
 ### Identify populations with very low collaboration

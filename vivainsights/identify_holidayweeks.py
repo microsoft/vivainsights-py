@@ -3,7 +3,7 @@
 # Licensed under the MIT License. See LICENSE.txt in the project root for license information.
 # --------------------------------------------------------------------------------------------
 """
-Detect holiday weeks by scanning for anomalous collaboration hours.
+Detect holiday weeks using a selected activity metric.
 
 Returns a list of weeks that appear to be
 holiday weeks and optionally an edited dataframe with outliers removed. By
@@ -14,21 +14,22 @@ __all__ = ['identify_holidayweeks']
 
 import pandas as pd
 import matplotlib.pyplot as plt
-from matplotlib.ticker import FixedLocator
+from vivainsights.us_to_space import us_to_space
 
 
-def identify_holidayweeks(data: pd.DataFrame, sd = 1, return_type = "text",figsize: tuple = None):
-    """Detect holiday weeks by scanning for anomalous collaboration hours.
+def identify_holidayweeks(data: pd.DataFrame, sd=1, return_type="text",
+                          figsize: tuple = None, metric="Collaboration_hours"):
+    """Detect holiday weeks using a selected activity metric.
 
-    Scans a standard person query for weeks where collaboration hours fall
-    far below the mean.  As best practice, run this function before other
-    analyses to remove atypical weeks from the dataset.
+    Flags weeks whose average activity falls more than ``sd`` standard
+    deviations below the mean of the weekly averages. Rows with a missing
+    date or metric value are excluded from the calculation.
 
     Parameters
     ----------
     data : pandas.DataFrame
-        Person query data.  Must contain ``MetricDate`` and
-        ``Collaboration_hours``.
+        Weekly person query data containing ``MetricDate`` and the
+        numeric column named by ``metric``.
     sd : int or float, default 1
         Number of standard deviations below the mean to flag as an
         outlier.  Enter a positive number.
@@ -38,6 +39,10 @@ def identify_holidayweeks(data: pd.DataFrame, sd = 1, return_type = "text",figsi
         ``"holidayweeks_data"``, or ``"plot"``.
     figsize : tuple or None, default None
         Figure size ``(width, height)`` in inches.  Defaults to ``(8, 6)``.
+    metric : str, default "Collaboration_hours"
+        Exact column name in the DataFrame. For a localised export, supply
+        the local column name. Choosing a different activity metric can
+        change which weeks are flagged.
 
     Returns
     -------
@@ -53,6 +58,10 @@ def identify_holidayweeks(data: pd.DataFrame, sd = 1, return_type = "text",figsi
     >>> pq_data = vi.load_pq_data()
     >>> vi.identify_holidayweeks(pq_data, sd=0.75, return_type="text")
 
+    Detect holiday weeks using meeting hours:
+
+    >>> vi.identify_holidayweeks(pq_data, metric="Meeting_hours")
+
     Return a line chart highlighting holiday weeks:
 
     >>> vi.identify_holidayweeks(pq_data, sd=0.75, return_type="plot")
@@ -66,92 +75,75 @@ def identify_holidayweeks(data: pd.DataFrame, sd = 1, return_type = "text",figsi
     >>> vi.identify_holidayweeks(pq_data, sd=0.75, return_type="labelled_data")
     """
 
+    for column in ("MetricDate", metric):
+        if column not in data.columns:
+            raise ValueError(f"The required variable {column} is not present in the dataframe.")
+    if not pd.api.types.is_numeric_dtype(data[metric]):
+        raise ValueError(f"The metric column {metric} is not numeric.")
+
     try:
-        # convert `MetricDate` to datetime
-        data['MetricDate'] = pd.to_datetime(data.MetricDate)
+        data["MetricDate"] = pd.to_datetime(data["MetricDate"])
+    except (ValueError, TypeError) as exc:
+        raise ValueError("`MetricDate` must contain valid dates in YYYY-MM-DD format.") from exc
 
-        # Calculate the mean and z-score of collaboration hours by date
-        Calc = data.dropna(subset=['MetricDate', 'Collaboration_hours']).groupby("MetricDate").agg(mean_collab = ("Collaboration_hours", "mean")).reset_index()
-        Calc["z_score"] = (Calc["mean_collab"] - Calc["mean_collab"].mean())/ Calc["mean_collab"].std()
+    weekly = data.groupby("MetricDate")[metric].mean().dropna()
+    mean = weekly.mean()
+    flagged = weekly[(weekly - mean) / weekly.std() < -sd]
+    default_metric = metric == "Collaboration_hours"
+    label = "collaboration hours" if default_metric else us_to_space(metric)
 
-
-        # Find the outliers that are below the given standard deviation
-        Outliers = (Calc["MetricDate"][Calc["z_score"] < -sd])
-
-        Calc = Calc.assign(Outlier = Calc["MetricDate"].isin(Outliers))
-        
-        # Return the message or the plot depending on the argument
-        if return_type== "text":
-            # Calculate the total return_type and the message
-            mean_collab_hrs = Calc["mean_collab"].mean()
-
-            if len(Outliers) == 0:
-                Message = 'There are no weeks where collaboration was ' + str(sd) + ' standard deviations below the mean (' + str(round(mean_collab_hrs, 1)) + ').'
-            else:
-                Message = 'The weeks where collaboration was ' + str(sd) + ' standard deviations below the mean (' + str(round(mean_collab_hrs, 1)) + ') are: '
-                Message += ', '.join(Outliers.apply(lambda x: "`" + x.strftime("%m/%d/%Y") + "`"))
-            
-            return Message
-        
-        elif return_type in ["labelled_data", "dirty_data", "data_dirty"]:
-            
-            data_labelled = data.assign(holidayweek = data["MetricDate"].isin(Outliers))
-            return data_labelled
-        
-        elif return_type in ["cleaned_data", "data_cleaned"]:
-            data_cleaned = data[~data["MetricDate"].isin(Outliers)]
-            
-            if len(Outliers) == 0:
-                print(f"No holiday weeks were removed. Standard deviation threshold was {sd}.")
-            else:
-                outlier_dates = ', '.join(Outliers.dt.strftime("%Y-%m-%d"))
-                print(f"The weeks {outlier_dates} have been flagged as holiday weeks and removed from the data.")
-                print(f"This is based on a standard deviation of {sd} below the mean collaboration hours.")
-            
-            return data_cleaned
-
-        
-        elif return_type == "holidayweeks_data":
-            data_hw = data[data["MetricDate"].isin(Outliers)]
-            return data_hw
-        
-        elif return_type == "plot":
-            # Generate a line plot with matplotlib for the collaboration hours
-            fig, ax = plt.subplots(figsize=figsize if figsize else (8, 6))
-
-            # Plot the collaboration hours
-            ax.plot(Calc["MetricDate"], Calc["mean_collab"].round(0), color="#1d627e", linewidth=3)
-
-            # Add a marker to indicate the holiday weeks
-            ax.scatter(Calc[Calc.Outlier==True]["MetricDate"], Calc[Calc.Outlier==True]["mean_collab"].round(0), color="#fe7f4f", marker="o", s=150, zorder=3)
-
-            # Create the strings for the title, subtitle and caption
-            subtitle_str = "Average collaboration hours where markers indicate holiday weeks"
-            cap_str = "Data from week of {} to week of {}".format(Calc["MetricDate"].min().strftime("%b %d, '%y"), Calc["MetricDate"].max().strftime("%b %d, '%y"))
-
-            # Set the title, subtitle, labels and limits of the plot
-            ax.set_xlabel("Date", fontsize=12, fontweight="bold")
-            ax.set_ylabel("Collaboration Hours", fontsize=12, fontweight="bold")
-            ax.set_ylim(0, None)
-            ax.text(x=ax.get_xlim()[0]-5, y=ax.get_ylim()[1]*1.10, s="Holiday Weeks", fontsize=16, fontweight="bold")
-            ax.text(x=ax.get_xlim()[0]-5, y=ax.get_ylim()[1]*1.05, s=subtitle_str, fontsize=12)
-            ax.text(x=ax.get_xlim()[0]-5,y=ax.get_ylim()[0]-5.5,s=cap_str, fontsize=12)
-            
-            ax.xaxis.set_major_locator(FixedLocator(range(len(Calc)))) # Set the tick positions
-            ax.set_xticklabels(pd.to_datetime(Calc['MetricDate']).dt.strftime("%b %d, '%y"), rotation=45, ha="right")
-            ax.grid(False)
-            
-            return fig
+    if return_type == "text":
+        if default_metric:
+            description = f"collaboration was {sd} standard deviations below the mean ({round(mean, 1)})"
         else:
-            raise ValueError("The `return_type` argument must be one of the following strings: 'text', 'labeled_data', 'cleaned_data', 'holidayweeks_data', or 'plot'.")
-    except:
+            unit = "standard deviation" if sd == 1 else "standard deviations"
+            description = f"the average for {label} was more than {sd} {unit} below the mean ({round(mean, 1)})"
+        if flagged.empty:
+            return f"There are no weeks where {description}."
+        dates = ", ".join(flagged.index.strftime("`%m/%d/%Y`"))
+        return f"The weeks where {description} are: {dates}"
 
-        # Check for the error in the input data
-        required_cols = ['MetricDate', 'Collaboration_hours']
-        for i in required_cols:
-            if i not in data.columns:
-                raise ValueError("The required variable {} is not present in the dataframe.".format(i))
-                 
-        if pd.api.types.is_datetime64_any_dtype(data['MetricDate'])==False:
-            raise ValueError("`MetricDate` appears not to be properly formatted. It needs to be in the format YYYY-MM-DD. Also check for missing values or stray values with inconsistent formats.")
-        
+    holidayweek = data["MetricDate"].isin(flagged.index)
+    if return_type in ["labelled_data", "dirty_data", "data_dirty"]:
+        return data.assign(holidayweek=holidayweek)
+
+    if return_type in ["cleaned_data", "data_cleaned"]:
+        if flagged.empty:
+            detail = "" if default_metric else f" for {label}"
+            print(f"No holiday weeks were removed. Standard deviation threshold{detail} was {sd}.")
+        else:
+            dates = ", ".join(flagged.index.strftime("%Y-%m-%d"))
+            print(f"The weeks {dates} have been flagged as holiday weeks and removed from the data.")
+            print(f"This is based on a standard deviation of {sd} below the mean {label}.")
+        return data[~holidayweek]
+
+    if return_type == "holidayweeks_data":
+        return data[holidayweek]
+
+    if return_type == "plot":
+        if weekly.empty:
+            raise ValueError(f"No valid weekly observations for {metric}.")
+        fig, ax = plt.subplots(figsize=figsize if figsize else (8, 6))
+        values = weekly.round(0) if default_metric else weekly
+        ax.plot(weekly.index, values, color="#1d627e", linewidth=3)
+        ax.scatter(flagged.index, values.loc[flagged.index], color="#fe7f4f",
+                   marker="o", s=150, zorder=3)
+        subtitle = f"Average {label} where markers indicate holiday weeks"
+        caption = "Data from week of {} to week of {}".format(
+            weekly.index.min().strftime("%b %d, '%y"), weekly.index.max().strftime("%b %d, '%y")
+        )
+        ax.set_xlabel("Date", fontsize=12, fontweight="bold")
+        ax.set_ylabel("Collaboration Hours" if default_metric else label, fontsize=12, fontweight="bold")
+        if values.min() >= 0:
+            ax.set_ylim(0, None)
+        ax.text(0, 1.10, "Holiday Weeks", transform=ax.transAxes, fontsize=16, fontweight="bold")
+        ax.text(0, 1.05, subtitle, transform=ax.transAxes, fontsize=12)
+        ax.text(0, -0.25, caption, transform=ax.transAxes, fontsize=12)
+        ax.set_xticks(weekly.index)
+        ax.set_xticklabels(weekly.index.strftime("%b %d, '%y"), rotation=45, ha="right")
+        ax.grid(False)
+        fig.subplots_adjust(bottom=0.25, top=0.85)
+        return fig
+
+    raise ValueError("Invalid `return_type`. Choose 'text', 'labelled_data', 'cleaned_data', "
+                     "'holidayweeks_data', or 'plot'.")

@@ -1,5 +1,7 @@
 # Unreleased
 
+- `identify_holidayweeks()` now accepts a `metric` column name for localised
+  exports or alternative activity measures. The default remains `Collaboration_hours`.
 - Clarify the 12-week and 4-week usage-segment definitions and honour
   `power_thres` for presets. Existing calls that supplied this previously
   ignored argument may now produce different classifications.
