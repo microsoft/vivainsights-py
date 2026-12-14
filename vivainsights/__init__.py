@@ -76,6 +76,7 @@ from .keymetrics_scan import *
 # --- Utilities ---
 from .check_inputs import *
 from .check_query import *
+from .validation_report import validation_report
 from .color_codes import *
 from .export import *
 from .extract_date_range import *
