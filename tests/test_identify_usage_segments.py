@@ -51,6 +51,53 @@ class TestIdentifyUsageSegments(unittest.TestCase):
         # Check that UsageSegments_4w column is present
         self.assertIn('UsageSegments_4w', result.columns)
     
+    def test_preset_power_thres_override(self):
+        """Test that power_thres overrides the default for both presets."""
+        data = pd.DataFrame({
+            'PersonId': ['P1'] * 12,
+            'MetricDate': pd.date_range('2023-01-01', periods=12, freq='W'),
+            'test_metric': [14] * 12
+        })
+        for version in ('12w', '4w'):
+            with self.subTest(version=version):
+                default_result = identify_usage_segments(
+                    data.copy(),
+                    metric='test_metric',
+                    version=version,
+                    return_type='data'
+                )
+                override_result = identify_usage_segments(
+                    data.copy(),
+                    metric='test_metric',
+                    version=version,
+                    return_type='data',
+                    power_thres=14
+                )
+
+                for segment in ('UsageSegments_12w', 'UsageSegments_4w'):
+                    self.assertEqual(default_result.iloc[-1][segment], 'Habitual User')
+                    self.assertEqual(override_result.iloc[-1][segment], 'Power User')
+
+    def test_missing_single_and_multiple_metrics(self):
+        data = pd.DataFrame({
+            'PersonId': ['P1'],
+            'MetricDate': pd.to_datetime(['2023-01-01']),
+            'metric_a': [np.nan],
+            'metric_b': [np.nan]
+        })
+
+        single = identify_usage_segments(data.copy(), metric='metric_a', version='4w')
+        multiple = identify_usage_segments(
+            data.copy(), metric_str=['metric_a', 'metric_b'], version='4w'
+        )
+        table = identify_usage_segments(
+            data.copy(), metric='metric_a', version='4w', return_type='table'
+        )
+
+        self.assertIsNone(single.iloc[0]['UsageSegments_4w'])
+        self.assertEqual(multiple.iloc[0]['UsageSegments_4w'], 'Non-user')
+        self.assertTrue(table.empty)
+
     def test_identify_usage_segments_custom_data(self):
         """Test custom parameters version returns data correctly."""
         result = identify_usage_segments(

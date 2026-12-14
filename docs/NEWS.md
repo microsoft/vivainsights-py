@@ -1,3 +1,9 @@
+# Unreleased
+
+- Clarify the 12-week and 4-week usage-segment definitions and honour
+  `power_thres` for presets. Existing calls that supplied this previously
+  ignored argument may now produce different classifications.
+
 # Version 0.4.3
 
 - Added a task-oriented function discovery guide and an agent-readable
