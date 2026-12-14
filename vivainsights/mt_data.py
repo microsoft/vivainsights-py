@@ -3,20 +3,47 @@
 # Licensed under the MIT License. See LICENSE.txt in the project root for license information.
 # --------------------------------------------------------------------------------------------
 """
-This module returns a data frame containing a meeting query.
+Load a sample meeting query dataset.
 """
 
-import pkg_resources
+__all__ = ['load_mt_data']
+
+try:
+    from importlib import resources
+    resources.files
+except (ImportError, AttributeError):
+    import importlib_resources as resources
 import pandas as pd
 
 def load_mt_data():
-    # This is a stream-like object. If you want the actual info, call
-    # stream.read()
-    # stream = pkg_resources.resource_string('vivainsights', 'data/mt_data.csv')
-    if(pkg_resources.resource_exists(__name__, 'data/mt_data.csv')):
-        stream = pkg_resources.resource_stream(__name__, 'data/mt_data.csv')
-    elif(pkg_resources.resource_exists(__name__, '../data/mt_data.csv')):
-        stream = pkg_resources.resource_stream(__name__, '../data/mt_data.csv')
-    else:
-        print('Error: please report issue to repo maintainer')    
-    return pd.read_csv(stream, encoding='utf-8')
+    """Load a sample meeting query dataset.
+
+    Returns a DataFrame containing a de-identified sample of Viva Insights
+    meeting query data.
+
+    Returns
+    -------
+    pandas.DataFrame
+        A meeting query dataset with one row per meeting.
+
+    Examples
+    --------
+    >>> import vivainsights as vi
+    >>> mt_data = vi.load_mt_data()
+    """
+    try:
+        # Python 3.9+ with importlib.resources.files
+        files = resources.files(__package__).joinpath('data', 'mt_data.csv')
+        with resources.as_file(files) as csv_path:
+            out = pd.read_csv(csv_path, encoding='utf-8')
+    except (TypeError, FileNotFoundError):
+        # Fallback for older Python or different package structure
+        try:
+            files = resources.files(__package__.rsplit('.', 1)[0]).joinpath('data', 'mt_data.csv')
+            with resources.as_file(files) as csv_path:
+                out = pd.read_csv(csv_path, encoding='utf-8')
+        except Exception:
+            print('Error: please report issue to repo maintainer')
+            return None
+    
+    return out

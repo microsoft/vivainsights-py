@@ -3,27 +3,52 @@
 # Licensed under the MIT License. See LICENSE.txt in the project root for license information.
 # --------------------------------------------------------------------------------------------
 """
-This module returns a data frame containing a group-to-group query.
+Load a sample group-to-group query dataset.
 
 Example
 -------
 >>> import vivainsights as vi
 >>> g2g_data = vi.load_g2g_data()
 """
-import pkg_resources
+
+__all__ = ['load_g2g_data']
+
+try:
+    from importlib import resources
+    resources.files
+except (ImportError, AttributeError):
+    import importlib_resources as resources
 import pandas as pd
-import os
 
 def load_g2g_data():
-    if(pkg_resources.resource_exists(__name__, 'data/g2g_data.csv')):
-        stream = pkg_resources.resource_stream(__name__, 'data/g2g_data.csv')
-    elif(pkg_resources.resource_exists(__name__, '../data/g2g_data.csv')):
-        stream = pkg_resources.resource_stream(__name__, '../data/g2g_data.csv')
-    else:
-        print('Error: please report issue to repo maintainer')    
-    
-    # Address `ResourceWarning unclosed file` issue
-    out = pd.read_csv(stream, encoding='utf-8')
-    stream.close()
+    """Load a sample group-to-group query dataset.
+
+    Returns a DataFrame containing a de-identified sample of Viva Insights
+    group-to-group query data.
+
+    Returns
+    -------
+    pandas.DataFrame
+        A group-to-group query dataset.
+
+    Examples
+    --------
+    >>> import vivainsights as vi
+    >>> g2g_data = vi.load_g2g_data()
+    """
+    try:
+        # Python 3.9+ with importlib.resources.files
+        files = resources.files(__package__).joinpath('data', 'g2g_data.csv')
+        with resources.as_file(files) as csv_path:
+            out = pd.read_csv(csv_path, encoding='utf-8')
+    except (TypeError, FileNotFoundError):
+        # Fallback for older Python or different package structure
+        try:
+            files = resources.files(__package__.rsplit('.', 1)[0]).joinpath('data', 'g2g_data.csv')
+            with resources.as_file(files) as csv_path:
+                out = pd.read_csv(csv_path, encoding='utf-8')
+        except Exception:
+            print('Error: please report issue to repo maintainer')
+            return None
     
     return out

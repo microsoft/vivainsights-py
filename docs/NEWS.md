@@ -1,8 +1,39 @@
+# Unreleased
+
+- Added `validation_report()` for generating comprehensive HTML data validation reports
+- Clarify the 12-week and 4-week usage-segment definitions and honour
+  `power_thres` for presets. Existing calls that supplied this previously
+  ignored argument may now produce different classifications.
+
+# Version 0.4.3
+
+- Added a task-oriented function discovery guide and an agent-readable
+  `llms.txt`, both generated from a versioned workflow catalogue shipped with the
+  package.
+- Published a short `MIT` licence expression and package keywords instead of
+  embedding the full licence text in the distribution metadata.
+- Improved compatibility with current pandas releases, including group-to-group
+  network calculations and usage-segment plots.
+- Corrected usage-segment tables to count distinct people rather than rows.
+- Avoided invalid intermediate calculations when an Information Value group has
+  no events or non-events.
+- Invalid `return_type` values passed to `create_bar()` now raise a clear
+  `ValueError`.
+- Exposed the documented `identify_datefreq()` function from the package-level
+  API.
+- Clarified invalid `return_type` errors that previously referenced the R
+  package's `return` argument.
+- Modernized package builds, CI coverage, and strict documentation validation.
+
+# Version 0.4.2
+
+- Add `check_query()` and `hrvar_count_all()` for validating loaded queries
+- Minor bug fixes with network and information value (IV) functions
+
 # Version 0.4.1
 
 - Improve visualization aesthetics and standardize plot sizes
 - Added display behaviour for plots in `export()`
-- Added `validation_report()` for generating comprehensive HTML data validation reports
 - Various bugfixes and documentation enhancements
 
 # Version 0.4.0

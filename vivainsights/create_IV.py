@@ -2,12 +2,19 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License. See LICENSE.txt in the project root for license information.
 # --------------------------------------------------------------------------------------------
+"""
+Calculate Information Value (IV) and Weight of Evidence (WOE) for predictors.
+"""
+
+__all__ = ['p_test', 'calculate_IV', 'map_IV', 'plot_WOE', 'create_IV']
 
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 import seaborn as sns
-from scipy.stats import wilcoxon
+from scipy.stats import mannwhitneyu
+from scipy.stats import chi2_contingency
+from scipy.stats import fisher_exact
 from scipy.stats import mstats
 import math
 import warnings
@@ -80,17 +87,26 @@ def _reserve_header_space(fig, top=_TOP_LIMIT):
 def p_test(
     data: pd.DataFrame,
     outcome: str,
-    behavior: list,
-    paired = False
+    behavior: list
     ):
     """
-    Name
-    -----
-    p_test
+    Perform statistical tests between predictor variables and a binary outcome.
+
+    Automatically selects the appropriate test based on variable type:
+    - Mann-Whitney U test for numeric variables
+    - Chi-square test for categorical variables
     
-    Description
-    -----------
-    Performs Wilcoxon signed-rank test or rank-sum test between two groups.
+    Note: The test compares two independent groups (outcome=0 vs outcome=1),
+    so the Mann-Whitney U test is always used for numeric variables as these
+    are inherently unpaired/independent samples.
+    
+    For categorical variables with low expected frequencies (< 5 in any cell),
+    following Cochran's guideline (1954) for Chi-square test validity:
+    - 2x2 contingency tables: Fisher's exact test is used instead
+    - Larger tables: Chi-square test is used with a warning about reliability
+    
+    If a statistical test fails for a variable (e.g., constant values, insufficient data),
+    the p-value will be NaN and a warning will be issued.
 
     Parameters
     ----------
@@ -100,8 +116,6 @@ def p_test(
         Name of the outcome variable.
     behavior : list
         List of behavior variables to test.
-    paired : bool, optional
-        Boolean indicating if the test should be paired or not. Default is False.
 
     Returns
     -------
@@ -110,6 +124,8 @@ def p_test(
     
     Examples
     --------    
+    Test p-values for numeric predictors:
+
     >>> import vivainsights as vi
     >>> import pandas as pd
     >>> data = pd.DataFrame({
@@ -120,6 +136,11 @@ def p_test(
     >>> outcome = 'outcome'
     >>> behavior = ['behavior1', 'behavior2']
     >>> vi.p_test(data, outcome, behavior)
+
+    Include a categorical predictor:
+
+    >>> data['department'] = ['HR', 'Eng', 'HR', 'Eng', 'HR']
+    >>> vi.p_test(data, outcome, ['behavior1', 'department'])
     """
     
     # Filter the dataset based on the outcome variable
@@ -129,17 +150,58 @@ def p_test(
     train[outcome] = train[outcome].astype(str).astype('category')
     p_value_dict = {}
     for i in behavior:
-        # Separate data into positive and negative outcomes
-        pos = train[train[outcome] == '1'][i].dropna()
-        neg = train[train[outcome] == '0'][i].dropna()
+        try:
+            # Check if variable is numeric/continuous
+            if pd.api.types.is_numeric_dtype(train[i]):
+                # For continuous variables: use Mann-Whitney U test (rank-sum test)
+                # Explicitly drop missing values
+                pos = train[train[outcome] == '1'][i].dropna()
+                neg = train[train[outcome] == '0'][i].dropna()
 
-        # Ensure that the lengths of pos and neg are the same
-        min_len = min(len(pos), len(neg))
-        pos = pos[:min_len]
-        neg = neg[:min_len]
+                # Check for insufficient data before running the test
+                if len(pos) == 0 or len(neg) == 0:
+                    warnings.warn(
+                        f"Statistical test failed for variable '{i}': insufficient data after removing NaN values. "
+                        f"P-value set to NaN.",
+                        UserWarning
+                    )
+                    p_value = np.nan
+                    p_value_dict.update({i: p_value})
+                    continue
 
-        # Perform Wilcoxon signed-rank test (or rank-sum test for unpaired data)
-        _, p_value = wilcoxon(pos, neg) if paired else wilcoxon(pos, neg, alternative='two-sided')
+                # Mann-Whitney U test for independent samples (handles different sample sizes)
+                _, p_value = mannwhitneyu(pos, neg, alternative='two-sided')
+            else:
+                # For categorical variables: use Chi-square test
+                # Explicitly drop rows with missing values in the predictor for consistency
+                valid_mask = train[i].notna()
+                contingency_table = pd.crosstab(train.loc[valid_mask, i], train.loc[valid_mask, outcome])
+                
+                # Calculate expected frequencies to check Chi-square assumptions
+                chi2, p_value, dof, expected = chi2_contingency(contingency_table)
+                
+                # Check for low expected frequencies (< 5)
+                if (expected < 5).any():
+                    # For 2x2 tables, use Fisher's exact test (more accurate for small samples)
+                    if contingency_table.shape == (2, 2):
+                        _, p_value = fisher_exact(contingency_table)
+                    else:
+                        # For larger tables, warn about unreliable results
+                        warnings.warn(
+                            f"Low expected frequencies (< 5) in contingency table for '{i}'. "
+                            f"Chi-square test results may be unreliable.",
+                            UserWarning
+                        )
+                        # p_value already calculated above from chi2_contingency
+        except Exception as e:
+            # Return NaN and warn user instead of silently returning 1.0
+            warnings.warn(
+                f"Statistical test failed for variable '{i}': {str(e)}. "
+                f"P-value set to NaN.",
+                UserWarning
+            )
+            p_value = np.nan
+        
         p_value_dict.update({i: p_value})
 
     data_frame = pd.DataFrame(list(p_value_dict.items()), columns=['Variable', 'pval'])
@@ -154,13 +216,10 @@ def calculate_IV(
     bins: int
     ):
     """
-    Name
-    ----
-    calculate_IV
+    Calculate Information Value (IV) between a single predictor and the outcome.
 
-    Description
-    -----------
-    Calculates Information Value (IV) between a single predictor variable and the outcome variable.
+    For numeric variables, uses quantile-based binning.
+    For categorical variables, uses each category as a bin.
 
     Parameters
     ----------
@@ -171,7 +230,7 @@ def calculate_IV(
     predictor : str
         Name of the predictor variable.
     bins : int
-        Number of bins for binning the predictor variable.
+        Number of bins for binning the predictor variable (only used for numeric variables).
 
     Returns
     -------
@@ -182,9 +241,16 @@ def calculate_IV(
     ------
     ValueError
         If the outcome variable has missing values in the input training data frame.
+    
+    Notes
+    -----
+    Missing values (NaN) in the predictor variable are automatically dropped before
+    processing. A warning is issued if any missing values are found.
 
     Examples
     --------
+    Calculate IV for a numeric predictor:
+
     >>> import vivainsights as vi
     >>> import pandas as pd
     >>> data = pd.DataFrame({
@@ -195,6 +261,11 @@ def calculate_IV(
     >>> predictor = 'predictor'
     >>> bins = 5
     >>> vi.calculate_IV(data, outcome, predictor, bins)
+
+    Calculate IV for a categorical predictor:
+
+    >>> data['dept'] = ['HR', 'Eng', 'HR', 'Eng', 'HR']
+    >>> vi.calculate_IV(data, 'outcome', 'dept', bins=5)
     """
     
     pred_var = data[predictor]
@@ -203,32 +274,74 @@ def calculate_IV(
     # Check inputs
     if outc_var.isna().sum() > 0:
         raise ValueError(f"dependent variable {outcome} has missing values in the input training data frame")
+    
+    # Handle missing values in predictor variable
+    na_count = pred_var.isna().sum()
+    if na_count > 0:
+        warnings.warn(
+            f"predictor variable '{predictor}' has {na_count} missing value(s) which will be dropped",
+            UserWarning
+        )
+        # Drop rows where predictor is NaN
+        mask = pred_var.notna()
+        pred_var = pred_var[mask]
+        outc_var = outc_var[mask]
 
-    # Compute quantiles
-    q = mstats.mquantiles(pred_var, prob=np.arange(1, bins) / bins, alphap=0, betap=0)
+    # Check if predictor is numeric or categorical
+    if pd.api.types.is_numeric_dtype(pred_var):
+        # For numeric variables: use quantile-based binning
+        # Compute quantiles
+        q = mstats.mquantiles(pred_var, prob=np.arange(1, bins) / bins, alphap=0, betap=0)
 
-    # Compute cuts
-    cuts = np.unique(q)
+        # Compute cuts
+        cuts = np.unique(q)
 
-    # Compute intervals
-    intervals = np.digitize(pred_var, bins=cuts, right=False)
+        # Compute intervals
+        intervals = np.digitize(pred_var, bins=cuts, right=False)
 
-    # Compute cut_table
-    cut_table = pd.crosstab(intervals, outc_var).reset_index()
+        # Compute cut_table
+        cut_table = pd.crosstab(intervals, outc_var).reset_index()
 
-    # Compute min/max and percentage
-    cut_table_2 = pd.DataFrame({
-        'var': pred_var,
-        'intervals': intervals
-    }).groupby('intervals').agg(
-        min=('var', 'min'),
-        max=('var', 'max'),
-        n=('var', 'size')
-    ).reset_index().round({'min': 1, 'max': 1})
+        # Compute min/max and percentage
+        cut_table_2 = pd.DataFrame({
+            'var': pred_var,
+            'intervals': intervals
+        }).groupby('intervals').agg(
+            min=('var', 'min'),
+            max=('var', 'max'),
+            n=('var', 'size')
+        ).reset_index().round({'min': 1, 'max': 1})
 
-    cut_table_2[predictor] = cut_table_2.apply(lambda row: f"[{row['min']},{row['max']}]", axis=1)
-    cut_table_2['percentage'] = cut_table_2['n'] / cut_table_2['n'].sum()
-    cut_table_2 = cut_table_2[[predictor, 'intervals', 'n', 'percentage']]
+        cut_table_2[predictor] = cut_table_2.apply(lambda row: f"[{row['min']},{row['max']}]", axis=1)
+        cut_table_2['percentage'] = cut_table_2['n'] / cut_table_2['n'].sum()
+        cut_table_2 = cut_table_2[[predictor, 'intervals', 'n', 'percentage']]
+    else:
+        # For categorical variables: use each category as a bin
+        # Create intervals based on unique categories with deterministic ordering
+        if hasattr(pred_var, 'cat'):
+            # Already categorical - use existing category codes for consistency
+            intervals = pred_var.cat.codes
+        else:
+            # Sort unique categories for deterministic ordering across runs
+            categories = sorted(pred_var.unique(), key=str)
+            category_map = {cat: idx for idx, cat in enumerate(categories)}
+            intervals = pred_var.map(category_map)
+        
+        # Compute cut_table
+        cut_table = pd.crosstab(intervals, outc_var).reset_index()
+        
+        # Compute category name and percentage
+        cut_table_2 = pd.DataFrame({
+            'var': pred_var,
+            'intervals': intervals
+        }).groupby('intervals').agg(
+            category=('var', 'first'),
+            n=('var', 'size')
+        ).reset_index()
+        
+        cut_table_2[predictor] = cut_table_2['category'].astype(str)
+        cut_table_2['percentage'] = cut_table_2['n'] / cut_table_2['n'].sum()
+        cut_table_2 = cut_table_2[[predictor, 'intervals', 'n', 'percentage']]
 
     # Calculate Non-events and Events
     cut_table_1 = cut_table[1].values.astype(float)
@@ -237,7 +350,12 @@ def calculate_IV(
     n_yes_event = cut_table_0 * np.sum(cut_table_1)
 
     # Compute WOE (Weight of Evidence)
-    cut_table_2['WOE'] = np.where((cut_table[1] > 0) & (cut_table[0] > 0), np.log(n_non_event / n_yes_event), 0)
+    valid_woe = (cut_table_1 > 0) & (cut_table_0 > 0)
+    woe = np.zeros_like(n_non_event)
+    woe[valid_woe] = np.log(
+        n_non_event[valid_woe] / n_yes_event[valid_woe]
+    )
+    cut_table_2['WOE'] = woe
 
     # Compute IV_weight
     p1 = cut_table[1] / cut_table[1].sum()
@@ -256,25 +374,45 @@ def map_IV(
     bins: int = 5
     ):
     """
-    Name
-    ----
-    map_IV
-    
-    Description
-    -----------
-    Maps Information Value (IV) calculations for multiple predictor variables. 
-    Calls `calculate_IV()` for every predictor-outcome variable pair.
+    Map Information Value (IV) calculations across multiple predictors.
+
+    Calls ``calculate_IV()`` for every predictor–outcome pair.
 
     Parameters
     ----------
-    - data: DataFrame containing the data
-    - outcome: Name of the outcome variable
-    - predictors: List of predictor variables (if None, all numeric variables except outcome are used)
-    - bins: Number of bins for binning the predictor variables
+    data : pandas.DataFrame
+        DataFrame containing the data.
+    outcome : str
+        Name of the outcome variable.
+    predictors : list of str, optional
+        Predictor variables. If ``None``, all numeric columns except
+        ``outcome`` are used.
+    bins : int
+        Number of bins for numeric predictors.
 
     Returns
     -------
-    - Dictionary containing IV calculations for each predictor variable and a summary DataFrame    
+    dict
+        Dictionary with keys ``"Tables"`` (per-predictor IV DataFrames) and
+        ``"Summary"`` (aggregate IV DataFrame sorted descending).
+
+    Examples
+    --------
+    Map IV across all numeric predictors:
+
+    >>> import vivainsights as vi
+    >>> import pandas as pd
+    >>> data = pd.DataFrame({
+    ...     'outcome': [1, 0, 1, 0, 1, 0, 1, 0],
+    ...     'hours': [10, 20, 30, 40, 15, 25, 35, 45],
+    ...     'emails': [5, 15, 25, 35, 10, 20, 30, 40],
+    ... })
+    >>> iv_result = vi.map_IV(data, outcome='outcome', predictors=['hours', 'emails'], bins=3)
+    >>> iv_result['Summary']  # aggregated IV for each predictor
+
+    Let predictors default to all numeric columns:
+
+    >>> iv_result = vi.map_IV(data, outcome='outcome', bins=3)
     """
     
     if predictors is None:
@@ -292,23 +430,16 @@ def map_IV(
 
 def plot_WOE(IV, predictor, figsize: tuple = None):
     """
-    Name
-    ----
-    plot_WOE
-
-    Description
-    -----------
-    Plots Weight of Evidence (WOE) for a predictor variable.
+    Plot Weight of Evidence (WOE) for a predictor variable.
 
     Parameters
     ----------
     IV : dict
-        Dictionary containing IV calculations for each predictor variable.
+        Dictionary returned by ``map_IV()``.
     predictor : str
-        Name of the predictor variable.
+        Name of the predictor variable to plot.
     figsize : tuple, optional
-        The `figsize` parameter is an optional tuple that specifies the size of the figure for the WOE plot visualization.
-        It should be in the format `(width, height)`, where `width` and `height` are in inches. If not provided, a default size of (8, 6) will be used.
+        Figure size as ``(width, height)`` in inches. Defaults to ``(8, 6)``.
 
     Returns
     -------
@@ -317,6 +448,9 @@ def plot_WOE(IV, predictor, figsize: tuple = None):
 
     Examples
     --------
+    Plot WOE for a predictor:
+
+    >>> import vivainsights as vi
     >>> import pandas as pd
     >>> data = pd.DataFrame({
     ...     'outcome': [1, 0, 1, 0, 1],
@@ -325,8 +459,12 @@ def plot_WOE(IV, predictor, figsize: tuple = None):
     >>> outcome = 'outcome'
     >>> predictor = 'predictor'
     >>> bins = 5
-    >>> IV = map_IV(data, outcome, [predictor], bins)
-    >>> plot_WOE(IV, predictor)
+    >>> IV = vi.map_IV(data, outcome, [predictor], bins)
+    >>> vi.plot_WOE(IV, predictor)
+
+    Customize the figure size:
+
+    >>> vi.plot_WOE(IV, predictor, figsize=(10, 6))
     """
     # Identify right table
     plot_table = IV['Tables'][predictor]
@@ -364,7 +502,7 @@ def plot_WOE(IV, predictor, figsize: tuple = None):
     _add_header_decoration(fig)
     fig.subplots_adjust(top=0.80, right=0.95, bottom=0.12, left=0.01)
 
-    plt.show()   # preserve original behavior (returns None)
+    return fig
 
 
 def create_IV(
@@ -378,62 +516,60 @@ def create_IV(
     return_type ="plot"
     ):
     """
-    Name
-    ----
-    create_IV
-
-    Description
-    -----------
-    Creates Information Value (IV) analysis for predictor variables.
+    Create an Information Value (IV) analysis for predictor variables.
 
     Parameters
     ----------
-    data : pd.DataFrame
+    data : pandas.DataFrame
         DataFrame containing the data.
-    predictors : list, optional
-        List of predictor variables.
+    predictors : list of str, optional
+        Predictor variables.
     outcome : str
-        Name of the outcome variable.
+        Name of the binary outcome variable.
     bins : int, optional
-        Number of bins for binning the predictor variables. Defaults to 5.
+        Number of bins for numeric predictors. Defaults to 5.
     siglevel : float, optional
-        Significance level. Defaults to 0.05.
+        Significance level for filtering predictors. Defaults to 0.05.
     exc_sig : bool, optional
-        Boolean indicating if non-significant predictors should be excluded. 
-        If True, only predictors with p-value <= siglevel are included in the analysis.
-        If False, all predictors are included regardless of significance. Defaults to False.
+        If ``True``, exclude predictors with p-value above ``siglevel``.
+        Defaults to ``False``.
+    figsize : tuple, optional
+        Figure size as ``(width, height)`` in inches.
     return_type : str, optional
-        Type of output to return ("plot", "summary", "list", "plot-WOE", "IV"). Defaults to "plot".
+        Type of output:
+
+        - ``"plot"`` (default): bar chart of IV values.
+        - ``"summary"``: IV summary DataFrame.
+        - ``"list"``: dict of per-predictor IV tables with ODDS/PROB.
+        - ``"plot-WOE"``: list of WOE plot Figures.
+        - ``"IV"``: tuple of (output_list, IV_summary, lnodds).
 
     Returns
     -------
-    Various
-        The type of output to return. Can be "plot", "summary", "list", "plot-WOE", or "IV".
-    
-    Note    
-    ----
-      * create_IV function return_type 'list' and 'summary' has output format as a dictionary, please use for loop to access the key and values.
-      * create_IV function return_type 'IV' has output format as a tuple, tuple element 'output_list'format is dictionary hence please use for loop to access the key and values.
+    matplotlib.figure.Figure, pandas.DataFrame, dict, or list
+        Depends on ``return_type``.
 
-    Example
-    -------
+    Notes
+    -----
+    When ``return_type`` is ``"list"`` or ``"summary"``, the output is a
+    dictionary — use a for-loop to access keys and values.
+
+    Examples
+    --------
     >>> import numpy as np
     >>> import vivainsights as vi
     >>> pq_data = vi.load_pq_data()
     >>> pred_vars = ["Email_hours", "Meeting_hours", "Chat_hours"]
     >>> pq_data["outcome_sim"] = np.where(pq_data["Internal_network_size"] > 40, 1, 0)
-
-    >>> # Example 1: Return IV tables for all predictors without excluding non-significant ones
-    >>> vi.create_IV(pq_data, predictors=pred_vars, outcome="outcome_sim", exc_sig=False, return_type="IV")
-
-    >>> # Example 2: Exclude non-significant predictors and return summary
+    >>>
+    >>> # IV tables for all predictors
+    >>> vi.create_IV(pq_data, predictors=pred_vars, outcome="outcome_sim", return_type="IV")
+    >>>
+    >>> # Exclude non-significant predictors and return summary
     >>> vi.create_IV(pq_data, predictors=pred_vars, outcome="outcome_sim", exc_sig=True, return_type="summary")
-
-    >>> # Example 3: Return IV for all predictors (single plot)
-    >>> vi.create_IV(pq_data, predictors=pred_vars, outcome="outcome_sim", exc_sig=False, return_type="plot")
-    
-    >>> # Example 4: Return WOE plots for all predictors
-    >>> vi.create_IV(pq_data, predictors=pred_vars, outcome="outcome_sim", exc_sig=False, return_type="plot-WOE")
+    >>>
+    >>> # IV bar chart
+    >>> vi.create_IV(pq_data, predictors=pred_vars, outcome="outcome_sim", return_type="plot")
     """
     
     # Preserve string
@@ -566,9 +702,7 @@ def create_IV(
             _add_header_decoration(fig)       # draws at _RULE_Y just below subtitle
             _reserve_header_space(fig)        # moves Axes down so nothing overlaps
         
-        plt.show()
-
-        return
+        return fig
 
 
     elif return_type == "plot-WOE":
