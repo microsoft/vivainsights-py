@@ -1,17 +1,56 @@
-<img src="https://raw.githubusercontent.com/microsoft/vivainsights-py/main/images/vivainsights-py.png" align="right" width=15% />
+# About vivainsights
 
-[![vivainsights CI](https://github.com/microsoft/vivainsights-py/actions/workflows/python-package.yml/badge.svg)](https://github.com/microsoft/vivainsights-py/actions/workflows/python-package.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+**vivainsights** is a Python package for analyzing and visualizing data from Microsoft Viva Insights.
 
-## Summary
+Access to the Viva Insights Analyst Experience is required. With this library, you can generate visualizations and compute analyses in a way that adheres to the analysis best practices of the Viva Insights query outputs. 
 
-This is an Python package for analyzing and visualizing data from Microsoft Viva Insights.
+This library is available on the [Python Package Index (PyPi)](https://pypi.org/project/vivainsights/). For users who prefer R to Python, we recommend the [R library counterpart](https://microsoft.github.io/vivainsights/) which mirrors the design of the Python package. 
 
-Access to the Analyst Experience is required. With this library, you can generate visualizations and compute analyses in a way that adheres to the analysis best practices of the Viva Insights query outputs. 
+* [GitHub repository](https://github.com/microsoft/vivainsights-py/)
+* [Microsoft Viva Insights product page](https://www.microsoft.com/en-us/microsoft-viva/insights)
+* [R counterpart of this package](https://microsoft.github.io/vivainsights/)
+* [Module reference](https://microsoft.github.io/vivainsights-py/modules.html)
 
-For the full package documentation, please see [here](https://microsoft.github.io/vivainsights-py/). The **vivainsights** library is published on the [Python Package Index (PyPi)](https://pypi.org/project/vivainsights/). 
+## Installation
 
-For users who prefer R to Python, we recommend the [R library counterpart](https://microsoft.github.io/vivainsights/) which mirrors the design of the Python package. 
+You can install **vivainsights** from [PyPI](https://pypi.org/project/vivainsights/) using pip:
+
+```bash
+pip install vivainsights
+```
+
+To upgrade to the latest version:
+
+```bash
+pip install --upgrade vivainsights
+```
+
+To get started, we recommend checking out the [demo Jupyter notebook](https://microsoft.github.io/vivainsights-py/demo-vivainsights-py.html) and the code examples below. You can also find more details in our [GitHub repository](https://github.com/microsoft/vivainsights-py/).
+
+## Quick start
+
+Once the library is installed, you can get started in just a few lines:
+
+```python
+import vivainsights as vi
+
+# Load a built-in sample person query dataset
+pq_data = vi.load_pq_data()
+
+# Create a bar chart of average metrics by group
+vi.create_bar(data=pq_data, metric='Emails_sent', hrvar='Organization', mingroup=5)
+```
+
+Most functions accept a `return_type` argument to switch between a plot (`'plot'`) and a summary table (`'table'`) as a Pandas DataFrame. Use `vi.export()` to save outputs to clipboard or to a local file.
+
+Viva Insights column names can vary with the query, product version, and
+language locale. Functions therefore accept column names such as `metric` and
+`hrvar` explicitly. See the [Analyst Guide](analyst-guide.md) for guidance on
+localized and evolving schemas, and the
+[function discovery guide](function-discovery.md) to find the right function for
+a task.
+
+For a comprehensive walkthrough — including trend analysis, ranking, network visualization, and more — see the **[demo notebook](https://microsoft.github.io/vivainsights-py/demo-vivainsights-py.html)**.
 
 ## Visualization Gallery
 
@@ -34,95 +73,6 @@ For users who prefer R to Python, we recommend the [R library counterpart](https
 `create_trend()`:
 
 <img src="https://microsoft.github.io/vivainsights-py/_static/plots/create_trend.png" align="center" width=40% />
-
-## Installation
-
-You can install this package directly from PyPI by running the following in command prompt: 
-```cmd
-pip install vivainsights
-```
-
-## How to use
-
-Once confirmed that the library is installed, here are some examples of what you can run from the package:
-
-```python
-import vivainsights as vi
-
-pq_data = vi.load_pq_data() # load and assign in-built person query
-mt_data = vi.load_mt_data() # load and assign in-built meeting query
-
-# visualize averaged metrics per group (using person-averaging)
-out_plot = vi.create_bar(data=pq_data, metric='Emails_sent', hrvar='Organization', mingroup=5)
-out_tab = vi.create_bar(data=pq_data, metric='Emails_sent', hrvar='Organization', mingroup=5, return_type='table')
-
-out_plot.show() # display plot interactively, using plt
-print(out_tab) # print summary table to console
-```
-
-Most functions come with an option to generate a matplotlib figure object or a summary table in the form of a Pandas DataFrame, which can be specified with the argument `return_type`. Once these output objects are generated, they can also be copied to clipboard or saved locally using the `vi.export()` function: 
-
-```python
-# export summary table results to clipboard
-vi.export(out_tab)
-
-# save plot locally as png
-vi.export(out_plot, file_format = 'png')
-```
-
-The following demonstrates several other examples of visualization outputs:
-```python
-# Calculate counts of distinct people in each sub-population
-vi.hrvar_count(data=pq_data, hrvar='Organization', return_type='plot').show()
-vi.hrvar_count(data=pq_data, hrvar='Organization', return_type='table')
-
-# Get date ranges from data frame, using 'MetricDate'
-vi.extract_date_range(data=pq_data)
-vi.extract_date_range(data=pq_data, return_type = "text")
-
-# create a line chart showing average of metrics by sub-pop group over time
-vi.create_line(data=pq_data, metric='Emails_sent', hrvar='Organization', mingroup=5, return_type='plot').show()
-vi.create_line(data=pq_data, metric='Emails_sent', hrvar='Organization', mingroup=5, return_type='table')
-
-# create a heatmap chart showing average of metrics by sub-pop group over time
-vi.create_trend(data=pq_data, metric='Emails_sent', hrvar='Organization', mingroup=5, return_type='plot').show()
-vi.create_trend(data=pq_data, metric='Emails_sent', hrvar='Organization', mingroup=5, return_type='table')
-
-# Calculate the mean value of a metric for all groups in the dataset
-vi.create_rank(
-    data=pq_data,
-    metric='Emails_sent',
-    hrvar=['Organization', 'FunctionType', 'LevelDesignation'],
-    mingroup=5,
-    return_type='table'
-    )
-
-# Visualize the top and bottom values across organizational attributes
-vi.create_rank(
-    data=pq_data,
-    metric='Emails_sent',
-    hrvar=['Organization', 'FunctionType', 'LevelDesignation'],
-    mingroup=5,
-    return_type='plot'
-    ).show()    
-```
-
-To perform analysis on a dataset from a flexible query (stored as a .csv file), there is a simple three step process:
-
-```python
-# 1. Load package
-import vivainsights as vi
-
-# 2. Load csv
-pq_df = vi.import_query(x = '/data/VI_PERSON_QUERY.Csv')
-
-# 3. Create analysis
-vi.create_rank(
-    data = pq_df,
-    metric = 'Collaboration_hours',
-    hrvar = ['Organization', 'LevelDesignation', 'FunctionType']
-)
-```
 
 ## Related repositories
 

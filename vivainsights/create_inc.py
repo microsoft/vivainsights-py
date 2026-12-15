@@ -3,8 +3,11 @@
 # Licensed under the MIT License. See LICENSE.txt in the project root for license information.
 # --------------------------------------------------------------------------------------------
 """
-This module creates an incidence analysis reflecting the proportion of the population scoring above or below a specified threshold for a metric. 
+Analyze the proportion of a population above or below a metric threshold.
 """
+
+__all__ = ['create_inc', 'create_inc_bar', 'create_inc_grid']
+
 import typing
 import pandas as pd
 import numpy as np
@@ -14,63 +17,75 @@ from vivainsights.color_codes import COLOR_PALLET_ALT_2
 from vivainsights.create_bar import create_bar
 from vivainsights.extract_date_range import extract_date_range
 
-def create_inc(data: pd.DataFrame, metric: str, hrvar: typing.List or str, mingroup: int = 5, threshold: float = None, position: str = None, return_type: str = 'plot'):
+def create_inc(data: pd.DataFrame, metric: str, hrvar: typing.Union[typing.List, str], mingroup: int = 5, threshold: float = None, position: str = None, return_type: str = 'plot'):
     """
-    Name
-    ----
-    create_inc
+    Create an incidence analysis showing the proportion of employees above
+    or below a metric threshold.
 
-    Description
-    -----------
-    Create an incidence analysis reflecting proportion of population scoring above or below a threshold for a metric. 
-    An incidence analysis is generated, with each value in the table reflecting the proportion of the population that 
-    is above or below a threshold for a specified metric. There is an option to only provide a single `hrvar` in which a 
-    bar plot is generated, or two `hrvar` values where an incidence table (heatmap) is generated.
+    When a single ``hrvar`` is supplied, a bar chart is returned. When two
+    ``hrvar`` values are supplied, a heatmap is returned.
 
     Parameters
     ----------
-    data : pandas dataframe
-        A Standard Person Query dataset in the form of a Pandas DataFrame.
-    metric : str 
-        Name of the metric, e.g. "Collaboration_hours".
-    hrvar : str or list
-         Name(s) of the HR Variable(s) by which to split metrics.
+    data : pandas.DataFrame
+        Person query data.
+    metric : str
+        Metric column name, e.g. ``"Collaboration_hours"``.
+    hrvar : str or list of str
+        HR variable(s) for grouping (at most length 2).
     mingroup : int
-        Privacy threshold / minimum group size. Defaults to 5.
-    threshold : float
-        Threshold value to split the data based on the position argument. Defaults to None.
-    position :  str 
-        One of the below valid values:
-        - "above": show incidence of those equal to or above the threshold
-        - "below": show incidence of those equal to or below the threshold
+        Minimum group size. Defaults to 5.
+    threshold : float, optional
+        Value to split the population.
+    position : str, optional
+        ``"above"`` or ``"below"``.
     return_type : str
-        What to return. This must be one of the following strings:
-        - "plot"
-        - "table"
-                    
+        ``"plot"`` (default) or ``"table"``.
+
     Returns
     -------
-    Output is returned depending on the value passed to the return_type argument:
-    - "plot": Matplotlib or Seaborn plot object
-    - "table": Pandas DataFrame
-    
+    matplotlib.figure.Figure or pandas.DataFrame
+        Plot or table depending on ``return_type``.
+
     Raises
     ------
-    ValueError: If hrvar is not a string or list with at most length 2.
+    ValueError
+        If ``hrvar`` has more than two elements.
 
-    Example
-    -------
+    Examples
+    --------
+    Bar chart showing incidence above a threshold (single HR variable):
+
     >>> import vivainsights as vi
     >>> pq_data = vi.load_pq_data()
     >>> vi.create_inc(
-        pq_data, 
-        metric = 'Collaboration_hours',
-        hrvar = 'LevelDesignation',
-        mingroup = 5,
-        threshold = 10,
-        position = 'above',
-        return_type = 'plot'
-        ) 
+    ...     pq_data,
+    ...     metric="Collaboration_hours",
+    ...     hrvar="LevelDesignation",
+    ...     threshold=10,
+    ...     position="above",
+    ... )
+
+    Heatmap showing incidence with two HR variables:
+
+    >>> vi.create_inc(
+    ...     pq_data,
+    ...     metric="Collaboration_hours",
+    ...     hrvar=["LevelDesignation", "Organization"],
+    ...     threshold=15,
+    ...     position="below",
+    ... )
+
+    Return a summary table instead of a plot:
+
+    >>> vi.create_inc(
+    ...     pq_data,
+    ...     metric="Collaboration_hours",
+    ...     hrvar="Organization",
+    ...     threshold=10,
+    ...     position="above",
+    ...     return_type="table",
+    ... )
     """
     
     if not isinstance(hrvar, list):
@@ -83,50 +98,69 @@ def create_inc(data: pd.DataFrame, metric: str, hrvar: typing.List or str, mingr
     else:
         return create_inc_grid(data, metric, hrvar, mingroup, threshold, position, return_type)
     
-def create_inc_bar(data: pd.DataFrame, metric: str, hrvar: str, mingroup: int = 5, threshold: float = None, position: str = None, return_type: str='plot'):
+def create_inc_bar(data: pd.DataFrame, metric: str, hrvar: str, mingroup: int = 5, threshold: float = None, position: str = None, return_type: str='plot',figsize: tuple = None):
     """
-    Name
-    -----
-    create_inc_bar
-
-    Description
-    -----------
-    Run `create_inc` with only single `hrvar`. Returning a bar chart
+    Run incidence analysis with a single HR variable, returning a bar chart.
 
     Parameters
     ----------
-    data : pandas dataframe
-        A Standard Person Query dataset in the form of a Pandas DataFrame.
-    metric : str 
-        Name of the metric, e.g. "Collaboration_hours".
+    data : pandas.DataFrame
+        Person query data.
+    metric : str
+        Metric column name.
     hrvar : str
-        Name of the HR Variable by which to split metrics.
+        HR variable for grouping.
     mingroup : int
-        Privacy threshold / minimum group size. Defaults to 5.
-    threshold : float
-        Threshold value to split the data based on the position argument. Defaults to None.
-    position : str
-        One of the below valid values:
-        - "above": show incidence of those equal to or above the threshold
-        - "below": show incidence of those equal to or below the threshold
-    return_type : str 
-        What to return. This must be one of the following strings:
-        - "plot"
-        - "table"
-                    
+        Minimum group size. Defaults to 5.
+    threshold : float, optional
+        Split threshold.
+    position : str, optional
+        ``"above"`` or ``"below"``.
+    return_type : str
+        ``"plot"`` (default) or ``"table"``.
+    figsize : tuple, optional
+        Figure size as ``(width, height)`` in inches. Defaults to ``(8, 6)``.
+
     Returns
     -------
-    Output is returned depending on the value passed to the return_type argument:
-    - "plot": Matplotlib or Seaborn plot object
-    - "table": Pandas DataFrame
+    matplotlib.figure.Figure or pandas.DataFrame
+        Bar chart or summary table.
 
-    Raises
-    ------
-    ValueError: If hrvar is not a string.
+    Examples
+    --------
+    Bar chart of incidence below a threshold:
 
-    Example
-    -------
-    >>> create_inc_bar(data = pq_data, metric = "Collaboration_hours", hrvar = "LevelDesignation", threshold = 20, position = "below", return_type = "plot")
+    >>> import vivainsights as vi
+    >>> pq_data = vi.load_pq_data()
+    >>> vi.create_inc_bar(
+    ...     pq_data,
+    ...     metric="Collaboration_hours",
+    ...     hrvar="LevelDesignation",
+    ...     threshold=20,
+    ...     position="below",
+    ... )
+
+    Return a summary table:
+
+    >>> vi.create_inc_bar(
+    ...     pq_data,
+    ...     metric="Collaboration_hours",
+    ...     hrvar="Organization",
+    ...     threshold=10,
+    ...     position="above",
+    ...     return_type="table",
+    ... )
+
+    Customize figure size:
+
+    >>> vi.create_inc_bar(
+    ...     pq_data,
+    ...     metric="Collaboration_hours",
+    ...     hrvar="LevelDesignation",
+    ...     threshold=15,
+    ...     position="above",
+    ...     figsize=(10, 5),
+    ... )
     """
 
     # Transform data so that metrics become proportions
@@ -153,50 +187,67 @@ def create_inc_bar(data: pd.DataFrame, metric: str, hrvar: str, mingroup: int = 
             percent = True,
             plot_title = title_text,
             plot_subtitle = subtitle_text,
-            return_type = return_type
+            return_type = return_type,
+            figsize=figsize
             )
 
-def create_inc_grid(data: pd.DataFrame, metric: str, hrvar: typing.List, mingroup: int=5, threshold: float=None, position: str=None, return_type: str='plot'):
+def create_inc_grid(data: pd.DataFrame, metric: str, hrvar: typing.List, mingroup: int=5, threshold: float=None, position: str=None, return_type: str='plot', figsize: tuple = None):
     """
-    Name
-    -----
-    create_inc_grid
-
-    Description
-    -----------
-    Run `create_inc` with two `hrvar`.
-    Returning a heatmap
+    Run incidence analysis with two HR variables, returning a heatmap.
 
     Parameters
     ----------
-    data : pandas dataframe 
-        A Standard Person Query dataset in the form of a Pandas DataFrame.
+    data : pandas.DataFrame
+        Person query data.
     metric : str
-         Name of the metric, e.g. "Collaboration_hours".
-    hrvar : list
-         Names of the HR Variables by which to split metrics.
+        Metric column name.
+    hrvar : list of str
+        Two HR variables for the heatmap axes.
     mingroup : int
-         Privacy threshold / minimum group size. Defaults to 5.
-    threshold : float
-         Threshold value to split the data based on the position argument. Defaults to None.
-    position : str 
-        One of the below valid values:
-        - "above": show incidence of those equal to or above the threshold
-        - "below": show incidence of those equal to or below the threshold
+        Minimum group size. Defaults to 5.
+    threshold : float, optional
+        Split threshold.
+    position : str, optional
+        ``"above"`` or ``"below"``.
+    figsize : tuple, optional
+        Figure size as ``(width, height)`` in inches. Defaults to ``(8, 6)``.
     return_type : str
-        What to return. This must be one of the following strings:
-        - "plot"
-        - "table"
-                    
+        ``"plot"`` (default) or ``"table"``.
+
     Returns
     -------
-    Output is returned depending on the value passed to the return_type argument:
-    - "plot": Matplotlib or Seaborn plot object
-    - "table": Pandas DataFrame
+    matplotlib.figure.Figure or pandas.DataFrame
+        Heatmap or summary table.
 
     Raises
     ------
-    ValueError: If hrvar is not a list of length 2.
+    ValueError
+        If ``hrvar`` is not a list of length 2.
+
+    Examples
+    --------
+    Generate a heatmap of incidence across two HR variables:
+
+    >>> import vivainsights as vi
+    >>> pq_data = vi.load_pq_data()
+    >>> vi.create_inc_grid(
+    ...     pq_data,
+    ...     metric="Collaboration_hours",
+    ...     hrvar=["LevelDesignation", "Organization"],
+    ...     threshold=15,
+    ...     position="above",
+    ... )
+
+    Return a summary table instead:
+
+    >>> vi.create_inc_grid(
+    ...     pq_data,
+    ...     metric="Collaboration_hours",
+    ...     hrvar=["LevelDesignation", "Organization"],
+    ...     threshold=10,
+    ...     position="below",
+    ...     return_type="table",
+    ... )
     """
 
     if not isinstance(hrvar, list) or len(hrvar) != 2:
@@ -242,7 +293,7 @@ def create_inc_grid(data: pd.DataFrame, metric: str, hrvar: typing.List, mingrou
         annot_df = myTable.pivot(index=hrvar[0], columns=hrvar[1], values='metric_text')
         
         # Setup plot size.
-        fig, ax = plt.subplots(figsize=(7, 4))
+        fig, ax = plt.subplots(figsize=figsize if figsize else (8, 6))
         
         # Create grid 
         # Zorder tells it which layer to put it on. We are setting this to 1 and our data to 2 so the grid is behind the data.

@@ -8,3 +8,9 @@ PyQt5
 plotly
 igraph
 scikit-learn
+sphinx-design
+setuptools
+adjustText
+igraph
+ipython
+ipykernel

@@ -2,78 +2,68 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License. See LICENSE.txt in the project root for license information.
 # --------------------------------------------------------------------------------------------
-""" 
-This function scans a standard query output for weeks where collaboration
-hours is far outside the mean. Returns a list of weeks that appear to be
+"""
+Detect holiday weeks by scanning for anomalous collaboration hours.
+
+Returns a list of weeks that appear to be
 holiday weeks and optionally an edited dataframe with outliers removed. By
 default, missing values are excluded.
 """
+
+__all__ = ['identify_holidayweeks']
 
 import pandas as pd
 import matplotlib.pyplot as plt
 from matplotlib.ticker import FixedLocator
 
 
-def identify_holidayweeks(data: pd.DataFrame, sd = 1, return_type = "text"):
-    """"
-    Name
-    -----
-    identify_holidayweeks
+def identify_holidayweeks(data: pd.DataFrame, sd = 1, return_type = "text",figsize: tuple = None):
+    """Detect holiday weeks by scanning for anomalous collaboration hours.
 
-    Description
-    -----------
-    Identify Holiday Weeks based on outliers.
-    This function scans a standard query output for weeks where collaboration
-    hours is far outside the mean. Returns a list of weeks that appear to be
-    holiday weeks and optionally an edited dataframe with outliers removed. By
-    default, missing values are excluded.
-
-    As best practice, run this function prior to any analysis to remove atypical
-    collaboration weeks from your dataset.    
+    Scans a standard person query for weeks where collaboration hours fall
+    far below the mean.  As best practice, run this function before other
+    analyses to remove atypical weeks from the dataset.
 
     Parameters
     ----------
-    data : pandas dataframe
-        A Standard Person Query dataset in the form of a data frame.
-    sd : int 
-        The standard deviation below the mean for collaboration hours that should 
-        define an outlier week.  Enter a positive number. 
-        Default is 1 standard deviation.
-    return_type : str
-        String specifying what to return. This must be one of the following strings:
-        - "text" (default)
-        - "labelled_data" or "dirty_data" or "data_dirty"
-        - "cleaned_data" or "data_cleaned"
-        - "holidayweeks_data"
-        - "plot"
+    data : pandas.DataFrame
+        Person query data.  Must contain ``MetricDate`` and
+        ``Collaboration_hours``.
+    sd : int or float, default 1
+        Number of standard deviations below the mean to flag as an
+        outlier.  Enter a positive number.
+    return_type : str, default "text"
+        One of ``"text"``, ``"labelled_data"`` / ``"dirty_data"`` /
+        ``"data_dirty"``, ``"cleaned_data"`` / ``"data_cleaned"``,
+        ``"holidayweeks_data"``, or ``"plot"``.
+    figsize : tuple or None, default None
+        Figure size ``(width, height)`` in inches.  Defaults to ``(8, 6)``.
 
     Returns
     -------
-    A different output is returned depending on the value passed to return_type:
-
-    text : str
-        A message is printed identifying holiday weeks.
-    data_cleaned / cleaned_data : pandas dataframe
-        A dataset with outlier weeks removed is returned.
-    data_dirty / dirty_data / labelled_data : pandas dataframe
-        A dataset with only outlier weeks is returned.
-    holidayweeks_data : pandas dataframe
-        A dataset with only outlier weeks is returned.
-    plot : matplotlib plot 
-        A line plot of Collaboration Hours with holiday weeks highlighted.
+    str, pandas.DataFrame, or matplotlib.figure.Figure
+        A diagnostic string, a filtered dataset, or a line chart
+        depending on *return_type*.
 
     Examples
     --------
+    Return a text summary of detected holiday weeks:
+
     >>> import vivainsights as vi
     >>> pq_data = vi.load_pq_data()
-    >>> vi.identify_holidayweeks(pq_data, sd = .75, return_type = "text")
-    "The weeks where collaboration was 0.75 standard deviations below the mean (18.7) are: `05/22/2022`"
+    >>> vi.identify_holidayweeks(pq_data, sd=0.75, return_type="text")
 
-    >>> vi.identify_holidayweeks(pq_data, sd = .75, return_type = "plot")
-    
-    >>> vi.identify_holidayweeks(pq_data, sd = .75, return_type = "cleaned_data")
-    
-    >>> vi.identify_holidayweeks(pq_data, sd = .75, return_type = "holidayweeks_data")
+    Return a line chart highlighting holiday weeks:
+
+    >>> vi.identify_holidayweeks(pq_data, sd=0.75, return_type="plot")
+
+    Return a cleaned dataset with holiday weeks removed:
+
+    >>> vi.identify_holidayweeks(pq_data, sd=0.75, return_type="cleaned_data")
+
+    Return the dataset with holiday weeks labelled:
+
+    >>> vi.identify_holidayweeks(pq_data, sd=0.75, return_type="labelled_data")
     """
 
     try:
@@ -108,10 +98,18 @@ def identify_holidayweeks(data: pd.DataFrame, sd = 1, return_type = "text"):
             data_labelled = data.assign(holidayweek = data["MetricDate"].isin(Outliers))
             return data_labelled
         
-        elif return_type == "cleaned_data" or return_type == "data_cleaned":
-            # Calculate the three dataframe outputs
+        elif return_type in ["cleaned_data", "data_cleaned"]:
             data_cleaned = data[~data["MetricDate"].isin(Outliers)]
+            
+            if len(Outliers) == 0:
+                print(f"No holiday weeks were removed. Standard deviation threshold was {sd}.")
+            else:
+                outlier_dates = ', '.join(Outliers.dt.strftime("%Y-%m-%d"))
+                print(f"The weeks {outlier_dates} have been flagged as holiday weeks and removed from the data.")
+                print(f"This is based on a standard deviation of {sd} below the mean collaboration hours.")
+            
             return data_cleaned
+
         
         elif return_type == "holidayweeks_data":
             data_hw = data[data["MetricDate"].isin(Outliers)]
@@ -119,7 +117,7 @@ def identify_holidayweeks(data: pd.DataFrame, sd = 1, return_type = "text"):
         
         elif return_type == "plot":
             # Generate a line plot with matplotlib for the collaboration hours
-            fig, ax = plt.subplots(figsize=(10, 6))
+            fig, ax = plt.subplots(figsize=figsize if figsize else (8, 6))
 
             # Plot the collaboration hours
             ax.plot(Calc["MetricDate"], Calc["mean_collab"].round(0), color="#1d627e", linewidth=3)

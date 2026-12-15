@@ -3,11 +3,16 @@
 # Licensed under the MIT License. See LICENSE.txt in the project root for license information.
 # --------------------------------------------------------------------------------------------
 """
+Calculate and visualize the mean of a metric by organizational group.
+
 The code defines a function `create_bar` that calculates and visualizes the mean of a selected
 metric, grouped by a selected HR variable. 
 
 The metrics are first aggregated at a user-level prior to being aggregated at the level of the HR variable. The function `create_bar` returns either a plot object or a table, depending on the value passed to `return_type`. 
 """
+
+__all__ = ['create_bar_calc', 'create_bar_viz', 'create_bar']
+
 import pandas as pd
 import seaborn as sns
 from vivainsights.extract_date_range import extract_date_range
@@ -17,6 +22,9 @@ import matplotlib.ticker as mtick
 import matplotlib.pyplot as plt
 from matplotlib.ticker import FixedLocator
 import matplotlib
+from matplotlib.lines import Line2D
+from vivainsights.color_codes import Colors  # optional, for the orange highlight
+
     
 def create_bar_calc(
     data: pd.DataFrame,
@@ -25,7 +33,29 @@ def create_bar_calc(
     mingroup = 5,
     stats = False
     ):
-    """Calculate the mean of a selected metric, grouped by a selected HR variable."""
+    """Calculate the mean of a metric, grouped by an HR variable.
+
+    Aggregates at the person level first, then at the level of the
+    grouping variable.  Used internally by ``create_bar``.
+
+    Parameters
+    ----------
+    data : pandas.DataFrame
+        Person query data.
+    metric : str
+        Name of the metric column.
+    hrvar : str
+        Name of the organizational attribute for grouping.
+    mingroup : int, default 5
+        Minimum group size; groups below this threshold are dropped.
+    stats : bool, default False
+        If ``True``, append standard deviation, median, min, and max.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Summary table with the mean of the metric per group.
+    """
     data = data.groupby(['PersonId',hrvar])        
     data = data[metric].mean()
     data = data.reset_index()
@@ -50,6 +80,19 @@ def create_bar_calc(
     
     return output
 
+def _add_header_decoration(fig, color=Colors.HIGHLIGHT_NEGATIVE.value):
+    """Orange rule + box just BELOW the title."""
+    line = Line2D([0.01, 1.0], [0.85, 0.85],
+                  transform=fig.transFigure, color=color,
+                  linewidth=1.2, clip_on=False)
+    fig.add_artist(line)
+
+    rect = plt.Rectangle((0.01, 0.85), 0.03, -0.015,
+                         transform=fig.transFigure, facecolor=color,
+                         clip_on=False, linewidth=0)
+    fig.add_artist(rect)
+
+
 def create_bar_viz(
     data: pd.DataFrame,
     metric: str,
@@ -57,8 +100,36 @@ def create_bar_viz(
     mingroup = 5,
     percent: bool = False,
     plot_title = None,
-    plot_subtitle = None):
-    """Visualise the mean of a selected metric, grouped by a selected HR variable."""
+    plot_subtitle = None,
+    figsize: tuple = None):
+    """Create a horizontal bar chart of mean metric values by group.
+
+    Used internally by ``create_bar`` when ``return_type="plot"``.
+
+    Parameters
+    ----------
+    data : pandas.DataFrame
+        Person query data.
+    metric : str
+        Name of the metric column.
+    hrvar : str
+        Name of the organizational attribute for grouping.
+    mingroup : int, default 5
+        Minimum group size.
+    percent : bool, default False
+        Whether to format the x-axis as percentages.
+    plot_title : str or None, default None
+        Custom plot title.  Defaults to a cleaned version of *metric*.
+    plot_subtitle : str or None, default None
+        Custom subtitle.
+    figsize : tuple or None, default None
+        Figure size ``(width, height)`` in inches.  Defaults to ``(8, 6)``.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The bar chart figure.
+    """
     sum_df = create_bar_calc(data, metric, hrvar, mingroup)
     caption_text = extract_date_range(data, return_type='text')
     plot_order = sum_df[hrvar].to_numpy()
@@ -75,7 +146,7 @@ def create_bar_viz(
         subtitle_text = plot_subtitle
 
     # fig = plt.figure()
-    fig, ax = plt.subplots(figsize=(4, 6))
+    fig, ax = plt.subplots(figsize=figsize if figsize else (8, 6))
 
     # Create grid
     # Zorder tells it which layer to put it on. We are setting this to 1 and our data to 2 so the grid is behind the data.
@@ -112,26 +183,16 @@ def create_bar_viz(
     ax.set_yticks(range(len(sum_df)))
     ax.set_yticklabels(sum_df[hrvar], ha='right')
 
-    # Add in line and tag
-    ax.plot([-.35, .87],  # Set width of line
-            [1.02, 1.02],  # Set height of line
-            transform=fig.transFigure,  # Set location relative to plot
-            clip_on=False,
-            color='#fe7f4f',
-            linewidth=.6)
+    # Titles & caption (figure-level, consistent with create_line)
+    fig.text(0.02, 0.91, title_text,   ha='left', fontsize=13, weight='bold', alpha=.8)
+    fig.text(0.02, 0.86, subtitle_text,ha='left', fontsize=11, alpha=.8)
+    fig.text(0.12, 0.02, caption_text,ha='left', va='bottom', fontsize=9,  alpha=.7)
 
-    ax.add_patch(plt.Rectangle((-.35, 1.02),  # Set location of rectangle by lower left corder
-                               0.12,  # Width of rectangle
-                               -0.02,  # Height of rectangle. Negative so it goes down.
-                               facecolor='#fe7f4f',
-                               transform=fig.transFigure,
-                               clip_on=False,
-                               linewidth=0))
+    # Orange rule + box (below title), consistent with create_line
+    _add_header_decoration(fig)
+    # Layout: reserve top for title/rule and bottom for caption
+    fig.subplots_adjust(top=0.80, right=0.95, bottom=0.12, left=0.10)
 
-    # Add in title, subtitle, and caption
-    ax.text(x=-.35, y=.96, s=title_text, transform=fig.transFigure, ha='left', fontsize=13, weight='bold', alpha=.8)
-    ax.text(x=-.35, y=.925, s=subtitle_text, transform=fig.transFigure, ha='left', fontsize=11, alpha=.8)
-    ax.text(x=-.35, y=.08, s=caption_text, transform=fig.transFigure, ha='left', fontsize=9, alpha=.7)
 
     if percent == True:
         ax.bar_label(ax.containers[0], labels=[f"{100 * value:.0f}%" for value in sum_df['metric']], label_type="edge",
@@ -139,7 +200,7 @@ def create_bar_viz(
     else:
         ax.bar_label(ax.containers[0], fmt='%.0f', label_type='edge', padding=3)  # annotate
 
-    ax.margins(y=0.3)  # pad the spacing between the number and the edge of the figure
+    ax.margins(y=0.05)  # pad the spacing between the number and the edge of the figure
 
     # return the plot object
     return fig    
@@ -152,47 +213,65 @@ def create_bar(
     percent: bool = False,
     return_type: str = "plot",
     plot_title = None,
-    plot_subtitle = None):
-    """
-    Name
-    -----
-    create_bar 
-    
-    Description
-    -----------
-    The function `create_bar` calculates and visualizes the mean of a selected metric, grouped by a selected HR variable. 
-    The metrics are first aggregated at a user-level prior to being aggregated at the level of the HR variable. 
-    `create_bar` returns either a plot object or a table, depending on the value passed to `return_type`.
-    Internally, `create_bar` calls `create_bar_viz()` and `create_bar_calc()` to create the plot and calculate the mean of the selected metric, respectively.
+    plot_subtitle = None,
+    figsize: tuple = None
+    ):
+    """Calculate and visualize the mean of a metric by organizational group.
+
+    Metrics are first aggregated at the person level before being aggregated
+    at the level of the HR variable.  Returns either a plot or a summary
+    table depending on *return_type*.  Internally delegates to
+    ``create_bar_calc`` and ``create_bar_viz``.
 
     Parameters
     ----------
-    data : pd.DataFrame
+    data : pandas.DataFrame
         Person query data.
     metric : str
-        Name of the metric to be analysed.
+        Name of the metric to analyse.
     hrvar : str
-        Name of the organizational attribute to be used for grouping.
-    mingroup : int, optional
-        Minimum group size. Defaults to 5.
-    percent : bool, optional
-        Whether to display values as percentages. Defaults to False.
-    return_type : str, optional
-        The type of output to return. Can be "plot" or "table". Defaults to "plot".
-    plot_title : str, optional
-        Title of the plot. Defaults to None.
-    plot_subtitle : str, optional
-        Subtitle of the plot. Defaults to None.
-    
+        Name of the organizational attribute for grouping.
+    mingroup : int, default 5
+        Minimum group size; smaller groups are excluded.
+    percent : bool, default False
+        Whether to display values as percentages.
+    return_type : str, default "plot"
+        ``"plot"`` for a matplotlib figure, ``"table"`` for a DataFrame.
+    plot_title : str or None, default None
+        Custom plot title.
+    plot_subtitle : str or None, default None
+        Custom plot subtitle.
+    figsize : tuple or None, default None
+        Figure size ``(width, height)`` in inches.  Defaults to ``(8, 6)``.
 
     Returns
     -------
-    Various
-        The output, either a plot or a table, depending on the value passed to `return_type`.
+    matplotlib.figure.Figure or pandas.DataFrame
+        A bar chart figure or a summary table.
 
-    Example
-    -------
-    >>> create_bar(pq_data, metric = "Collaboration_hours", hrvar = "LevelDesignation")
+    Examples
+    --------
+    Return a bar plot (default):
+
+    >>> import vivainsights as vi
+    >>> pq_data = vi.load_pq_data()
+    >>> vi.create_bar(pq_data, metric="Collaboration_hours", hrvar="LevelDesignation")
+
+    Return a summary table instead of a plot:
+
+    >>> vi.create_bar(pq_data, metric="Collaboration_hours", hrvar="LevelDesignation", return_type="table")
+
+    Display values as percentages with a custom title and figure size:
+
+    >>> vi.create_bar(
+    ...     pq_data,
+    ...     metric="Collaboration_hours",
+    ...     hrvar="Organization",
+    ...     percent=True,
+    ...     plot_title="Collaboration Hours",
+    ...     plot_subtitle="Percentage by Organization",
+    ...     figsize=(10, 5),
+    ... )
     """  
     
     ## Handling None value passed to hrvar
@@ -201,9 +280,9 @@ def create_bar(
         hrvar = "Total"
         
     if return_type == "plot":
-        out = create_bar_viz(data=data, metric=metric, hrvar=hrvar, percent=percent, mingroup=mingroup, plot_title = plot_title, plot_subtitle = plot_subtitle)
+        out = create_bar_viz(data=data, metric=metric, hrvar=hrvar, percent=percent, mingroup=mingroup, plot_title = plot_title, plot_subtitle = plot_subtitle,figsize=figsize)
     elif return_type == "table":
         out = create_bar_calc(data=data, metric=metric, hrvar=hrvar, mingroup=mingroup)
     else:
-        out = "Invalid input. Please check your inputs and try again."
+        raise ValueError("return_type must be 'plot' or 'table'.")
     return out

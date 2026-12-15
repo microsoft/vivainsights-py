@@ -3,9 +3,14 @@
 # Licensed under the MIT License. See LICENSE.txt in the project root for license information.
 # --------------------------------------------------------------------------------------------
 """
+Create boxplot visualizations of metric distributions by organizational group.
+
 The function `create_boxplot` creates a boxplot visualization and summary table for a given metric
 and grouping variable in a dataset.
 """
+
+__all__ = ['create_boxplot_calc', 'create_boxplot_summary', 'create_boxplot_viz', 'create_boxplot']
+
 import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
@@ -14,6 +19,27 @@ from vivainsights.color_codes import *
 from vivainsights.totals_col import *
 
 def create_boxplot_calc(data: pd.DataFrame, metric, hrvar, mingroup):
+        """Compute person-level metric averages per HR group.
+
+        Used internally by ``create_boxplot``.
+
+        Parameters
+        ----------
+        data : pandas.DataFrame
+            Person query data.
+        metric : str
+            Name of the metric column.
+        hrvar : str
+            Name of the organizational attribute for grouping.
+        mingroup : int
+            Minimum group size; groups below this threshold are dropped.
+
+        Returns
+        -------
+        pandas.DataFrame
+            Person-level averages with groups meeting the *mingroup*
+            threshold.
+        """
         # Data calculations    
         plot_data = (
         data.rename(columns={hrvar: "group"}) # Rename hrvar to "group"
@@ -45,6 +71,25 @@ def create_boxplot_calc(data: pd.DataFrame, metric, hrvar, mingroup):
 
 
 def create_boxplot_summary(data: pd.DataFrame, metric, hrvar, mingroup):
+        """Return summary statistics for a metric by HR group.
+
+        Parameters
+        ----------
+        data : pandas.DataFrame
+            Person query data.
+        metric : str
+            Name of the metric column.
+        hrvar : str
+            Name of the organizational attribute for grouping.
+        mingroup : int
+            Minimum group size.
+
+        Returns
+        -------
+        pandas.DataFrame
+            Summary table with mean, median, standard deviation, min, max,
+            and count per group.
+        """
 
         # Data calculations            
         plot_data = create_boxplot_calc(data, metric, hrvar, mingroup)
@@ -55,24 +100,53 @@ def create_boxplot_summary(data: pd.DataFrame, metric, hrvar, mingroup):
             .agg(["mean", "median", "std", "min", "max", "count"])
             .rename(columns={"mean": "mean", "median": "median", "std": "sd", "min": "min", "max": "max", "count": "n"})
         )
+        if "group" not in summary_table.columns:
+            summary_table = summary_table.reset_index()
+        else:
+            summary_table = summary_table.reset_index(drop=True)
         return(summary_table)
 
 
-def create_boxplot_viz(data: pd.DataFrame, metric, hrvar, mingroup):    
-        
-        # Get max value
-        max_point = data[metric].max() * 1.2
+def create_boxplot_viz(data: pd.DataFrame, metric, hrvar, mingroup,figsize: tuple = None):
+        """Create a boxplot visualization of metric distributions by group.
+
+        Used internally by ``create_boxplot`` when ``return_type="plot"``.
+
+        Parameters
+        ----------
+        data : pandas.DataFrame
+            Person query data.
+        metric : str
+            Name of the metric column.
+        hrvar : str
+            Name of the organizational attribute for grouping.
+        mingroup : int
+            Minimum group size.
+        figsize : tuple or None, default None
+            Figure size ``(width, height)`` in inches.
+
+        Returns
+        -------
+        matplotlib.figure.Figure
+            The boxplot figure.
+        """
         
         # Clean labels for plotting
         clean_nm = metric.replace("_", " ")
         cap_str = extract_date_range(data, return_type = 'text')
+        
+        # Calculate 'plot data'
+        data = create_boxplot_calc(data, metric, hrvar, mingroup)
+        
+        # Get max value
+        max_point = data[metric].max() * 1.2
         
         # Boxplot Vizualization
         col_highlight = Colors.HIGHLIGHT_NEGATIVE.value
         col_main = Colors.PRIMARY.value
         
         # Setup plot size.
-        fig, ax = plt.subplots(figsize=(7,4))
+        fig, ax = plt.subplots(figsize=figsize if figsize else (8, 6))
         
         # Create grid 
         # Zorder tells it which layer to put it on. We are setting this to 1 and our data to 2 so the grid is behind the data.
@@ -83,7 +157,7 @@ def create_boxplot_viz(data: pd.DataFrame, metric, hrvar, mingroup):
         ax.spines[['top','right','left']].set_visible(False)
         
         # Generate boxplot
-        sns.boxplot(x=hrvar, y=metric, data= data, ax=ax)
+        sns.boxplot(x='group', y=metric, data= data, ax=ax)
         
         # Add in line and tag
         ax.plot(
@@ -155,40 +229,59 @@ def create_boxplot_viz(data: pd.DataFrame, metric, hrvar, mingroup):
         return(plot_object)
         """
     
-def create_boxplot(data: pd.DataFrame, metric: str, hrvar: str ="Organization", mingroup=5, return_type: str = "plot"):
-    """
-    Name
-    -----
-    create_boxplot
+def create_boxplot(data: pd.DataFrame, metric: str, hrvar: str ="Organization", mingroup=5, return_type: str = "plot", figsize: tuple = None):
+    """Create a boxplot of metric distributions by organizational group.
 
-    Description
-    -----------
-    This function creates a boxplot visualization and summary table for a given metric and HR variable
-    in a pandas DataFrame.
-    
+    Generates a boxplot showing the distribution of a selected metric across
+    groups defined by an HR variable.  Metrics are aggregated at the person
+    level before plotting.
+
     Parameters
     ----------
-    data : pandas dataframe
-        A pandas DataFrame containing the data for analysis.
+    data : pandas.DataFrame
+        Person query data.
     metric : str
-        The `metric` parameter is a string that represents the variable or metric for which you want to create the boxplot visualization and summary table. This variable should be present in the input data` DataFrame.
-    hrvar : str, optional
-        The `hrvar` parameter is the HR variable that you want to use for grouping the data. By default, it is set to "Organization", but you can pass a different HR variable if needed.
-    mingroup: int, optional
-        The `mingroup` parameter is an optional parameter that specifies the minimum number of observations required in each group for the boxplot to be created. If a group has fewer observations than the `mingroup` value, it will be excluded from the boxplot. The default value is 5.
-    return_type : str, optional
-        The `return_type` parameter determines the type of output that the function will return. It can take one of three values:
-    
+        Name of the metric to visualize.
+    hrvar : str, default "Organization"
+        Name of the organizational attribute for grouping.
+    mingroup : int, default 5
+        Minimum group size; smaller groups are excluded.
+    return_type : str, default "plot"
+        ``"plot"`` for a matplotlib figure, ``"table"`` for summary
+        statistics, or ``"data"`` for the processed plot data.
+    figsize : tuple or None, default None
+        Figure size ``(width, height)`` in inches.  Defaults to ``(8, 6)``.
+
     Returns
     -------
-    The function `create_boxplot` returns different outputs based on the value of the `return_type` parameter
+    matplotlib.figure.Figure or pandas.DataFrame
+        A boxplot figure, a summary table, or the processed data,
+        depending on *return_type*.
 
-    Example
-    -------
+    Examples
+    --------
+    Return a boxplot (default):
+
     >>> import vivainsights as vi
     >>> pq_data = vi.load_pq_data()
-    >>> create_boxplot(pq_data, metric = "Collaboration_hours", hrvar = "Organization", return_type = "plot")
-    
+    >>> vi.create_boxplot(pq_data, metric="Collaboration_hours", hrvar="Organization")
+
+    Return a summary table with mean, median, sd, min, max:
+
+    >>> vi.create_boxplot(pq_data, metric="Collaboration_hours", hrvar="Organization", return_type="table")
+
+    Return the processed person-level data:
+
+    >>> vi.create_boxplot(pq_data, metric="Collaboration_hours", hrvar="Organization", return_type="data")
+
+    Customize the figure size:
+
+    >>> vi.create_boxplot(
+    ...     pq_data,
+    ...     metric="Collaboration_hours",
+    ...     hrvar="LevelDesignation",
+    ...     figsize=(12, 8),
+    ... )
     """
     # Check inputs
     required_variables = ["MetricDate", metric, "PersonId"]
@@ -199,24 +292,35 @@ def create_boxplot(data: pd.DataFrame, metric: str, hrvar: str ="Organization", 
     # Handling NULL values passed to hrvar
     if hrvar is None:
         data = totals_col(data)
-        hrvar = "Total"    
-
-    # Summary table
-    summary_table = create_boxplot_summary(data, metric, hrvar, mingroup)
-        
-    # Group order
-    group_ord = summary_table.sort_values(by="mean", ascending=True)["group"].tolist()
+        hrvar = "Total"          
     
     # Main output
-    if return_type == "table":        
+    if return_type == "table":  
+        # Data calculations
+        plot_data = create_boxplot_calc(data, metric, hrvar, mingroup)      
+        
+        # Summary table
+        summary_table = create_boxplot_summary(plot_data, metric, hrvar, mingroup)
+        
         return pd.DataFrame(summary_table).reset_index()
+    
     elif return_type == "plot":
         # Boxplot vizualization    
-        plot_object = create_boxplot_viz(data, metric, hrvar, mingroup)
+        plot_object = create_boxplot_viz(data, metric, hrvar, mingroup,figsize)
         return plot_object
     elif return_type == "data":
         # Data calculations
         plot_data = create_boxplot_calc(data, metric, hrvar, mingroup)
-        return plot_data.assign(group=pd.Categorical(plot_data.group, categories=group_ord)).sort_values(by="group", ascending=False)
+        
+        # Summary table
+        summary_table = create_boxplot_summary(plot_data, metric, hrvar, mingroup)
+        
+        # Group order
+        group_ord = summary_table.sort_values(by="mean", ascending=True)["group"].tolist()
+    
+        # Create a new column in plot_data with the same name as the group variable
+        plot_data = plot_data.assign(group=pd.Categorical(plot_data.group, categories=group_ord)).sort_values(by="group", ascending=False)
+        
+        return plot_data
     else:
-        raise ValueError("Please enter a valid input for `return`.")
+        raise ValueError("return_type must be 'plot', 'table', or 'data'.")

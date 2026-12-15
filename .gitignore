@@ -9,3 +9,9 @@ html
 *.pyc
 .vscode
 .pypirc
+test_env/
+
+# Sphinx documentation build output
+docs/_build/
+# Test output files
+test_files.*
