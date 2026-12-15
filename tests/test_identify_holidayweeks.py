@@ -1,4 +1,6 @@
 import unittest
+from decimal import Decimal
+from fractions import Fraction
 from unittest.mock import patch
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -44,6 +46,43 @@ class TestIdentifyHolidayweeks(unittest.TestCase):
                                                 return_type="holidayweeks_data")
         self.assertEqual(default.index.tolist(), [0])
         self.assertEqual(alternative.index.tolist(), [1])
+
+    def test_object_backed_collaboration_hours(self):
+        for numeric in (Decimal, Fraction):
+            with self.subTest(numeric=numeric):
+                data = pd.DataFrame({
+                    "MetricDate": pd.date_range("2026-01-04", periods=4, freq="W"),
+                    "Collaboration_hours": [numeric(n) for n in (10, 0, 10, 10)],
+                })
+                result = vi.identify_holidayweeks(data, return_type="holidayweeks_data")
+                pd.testing.assert_frame_equal(result, data.iloc[[1]])
+
+    def test_missing_dates_excluded_before_metric_validation(self):
+        data = pd.DataFrame({
+            "MetricDate": list(pd.date_range("2026-01-04", periods=4, freq="W")) + [pd.NaT],
+            "Collaboration_hours": [10, 0.5, 10, 10, "-"],
+        })
+        result = vi.identify_holidayweeks(data, return_type="holidayweeks_data")
+        self.assertEqual(result.index.tolist(), [1])
+
+    def test_float32_summary_precision(self):
+        for dtype in ("float32", "Float32"):
+            with self.subTest(dtype=dtype):
+                data = pd.DataFrame({
+                    "MetricDate": pd.date_range("2026-01-04", periods=4, freq="W"),
+                    "Collaboration_hours": pd.Series([10, 0.5, 10, 10], dtype=dtype),
+                })
+                self.assertIn("mean (7.6)", vi.identify_holidayweeks(data))
+
+    def test_no_weekly_observations(self):
+        for dtype in ("float64", "Float64", "datetime64[ns]"):
+            with self.subTest(dtype=dtype):
+                data = pd.DataFrame({
+                    "MetricDate": ["2026-01-04"],
+                    "Meeting_hours": pd.Series([None], dtype=dtype),
+                })
+                with self.assertRaisesRegex(ValueError, "No valid weekly observations for Meeting_hours"):
+                    vi.identify_holidayweeks(data, metric="Meeting_hours")
 
     def test_invalid_metric(self):
         with self.assertRaisesRegex(ValueError, "Missing_metric"):

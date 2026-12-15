@@ -12,6 +12,9 @@ default, missing values are excluded.
 
 __all__ = ['identify_holidayweeks']
 
+from decimal import Decimal
+from numbers import Real
+
 import pandas as pd
 import matplotlib.pyplot as plt
 from vivainsights.us_to_space import us_to_space
@@ -78,26 +81,33 @@ def identify_holidayweeks(data: pd.DataFrame, sd=1, return_type="text",
     for column in ("MetricDate", metric):
         if column not in data.columns:
             raise ValueError(f"The required variable {column} is not present in the dataframe.")
-    if not pd.api.types.is_numeric_dtype(data[metric]):
-        raise ValueError(f"The metric column {metric} is not numeric.")
-
     try:
         data["MetricDate"] = pd.to_datetime(data["MetricDate"])
     except (ValueError, TypeError) as exc:
         raise ValueError("`MetricDate` must contain valid dates in YYYY-MM-DD format.") from exc
 
-    weekly = data.groupby("MetricDate")[metric].mean().dropna()
+    observed = data["MetricDate"].notna() & data[metric].notna()
+    activity = data.loc[observed, metric]
+    if not pd.api.types.is_numeric_dtype(activity):
+        if not all(isinstance(value, (Real, Decimal)) for value in activity):
+            raise ValueError(f"The metric column {metric} is not numeric.")
+        activity = activity.astype(object).astype(float)
+
+    weekly = activity.groupby(data.loc[observed, "MetricDate"]).mean().dropna()
+    if weekly.empty and return_type in ("text", "plot"):
+        raise ValueError(f"No valid weekly observations for {metric}.")
     mean = weekly.mean()
     flagged = weekly[(weekly - mean) / weekly.std() < -sd]
     default_metric = metric == "Collaboration_hours"
     label = "collaboration hours" if default_metric else us_to_space(metric)
 
     if return_type == "text":
+        displayed_mean = str(round(mean, 1))
         if default_metric:
-            description = f"collaboration was {sd} standard deviations below the mean ({round(mean, 1)})"
+            description = f"collaboration was {sd} standard deviations below the mean ({displayed_mean})"
         else:
             unit = "standard deviation" if sd == 1 else "standard deviations"
-            description = f"the average for {label} was more than {sd} {unit} below the mean ({round(mean, 1)})"
+            description = f"the average for {label} was more than {sd} {unit} below the mean ({displayed_mean})"
         if flagged.empty:
             return f"There are no weeks where {description}."
         dates = ", ".join(flagged.index.strftime("`%m/%d/%Y`"))
@@ -121,8 +131,6 @@ def identify_holidayweeks(data: pd.DataFrame, sd=1, return_type="text",
         return data[holidayweek]
 
     if return_type == "plot":
-        if weekly.empty:
-            raise ValueError(f"No valid weekly observations for {metric}.")
         fig, ax = plt.subplots(figsize=figsize if figsize else (8, 6))
         values = weekly.round(0) if default_metric else weekly
         ax.plot(weekly.index, values, color="#1d627e", linewidth=3)
