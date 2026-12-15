@@ -13,3 +13,4 @@ setuptools
 adjustText
 igraph
 ipython
+ipykernel

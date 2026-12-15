@@ -33,6 +33,7 @@ locale, so they are passed explicitly through arguments such as `metric` and
 | Visualize movement between two categorical states | `create_sankey()` | Plotly Sankey figure |
 | Rank predictors of a binary outcome | `create_IV()` | `plot`, `summary`, `IV`, `list`, `plot-WOE` |
 | Calculate odds ratios for an outcome | `create_odds_ratios()` | `table`, `plot` |
+| Compare Glint sentiment across Copilot usage segments | `copilot_usage_glint_sentiment()` | Segment means, respondent counts, odds ratios and confidence intervals |
 | Measure association between two metrics | `xicor()` | Correlation coefficient |
 | Reshape a person query for survival analysis | `create_survival_prep()` | Person-level DataFrame with time and event columns |
 | Estimate time until an event occurs | `create_survival()` | `plot`, `table` |
@@ -363,6 +364,23 @@ vi.create_IV(data, predictors=["Emails_sent", "Collaboration_hours"], outcome="I
 import vivainsights as vi
 
 vi.create_odds_ratios(data, ord_metrics=["Emails_sent"], metric="IsHighUsage", return_type="table")
+```
+
+### Compare Glint sentiment across Copilot usage segments
+
+- **Function**: [`copilot_usage_glint_sentiment()`](https://microsoft.github.io/vivainsights-py/_api/vivainsights.copilot_usage_glint_sentiment.html)
+- **Use when**: compare Glint scores by Copilot usage; compare survey favourability against a fixed reference group
+- **Input**: Weekly person query and one survey wave per call
+- **Columns**: fixed: `PersonId`, `MetricDate`, `Glint_Item`, `Score`; selected: `metric`
+- **Returns**: Segment means, respondent counts, odds ratios and confidence intervals
+- **Privacy**: Apply respondent thresholds separately to means and non-neutral comparisons. Review disclosure policy before sharing.
+- **Related**: `identify_usage_segments()`
+- **R counterpart**: None (Python only)
+
+```python
+import vivainsights as vi
+
+vi.copilot_usage_glint_sentiment(usage, survey, survey_date="2026-04-06", metric="Total Copilot actions taken")
 ```
 
 ### Measure association between two metrics

@@ -54,6 +54,7 @@ from .create_trend import *
 # --- Statistical Analysis ---
 from .create_IV import *
 from .create_odds_ratios import *
+from .copilot_usage_glint_sentiment import copilot_usage_glint_sentiment
 from .xicor import *
 
 # --- Network Analysis ---

@@ -1,5 +1,9 @@
 # Unreleased
 
+- Add `copilot_usage_glint_sentiment()` and a worked notebook comparing
+  Glint responses across pre-survey usage segments with a fixed reference
+  and separate respondent thresholds for means and odds ratios.
+
 - Clarify the 12-week and 4-week usage-segment definitions and honour
   `power_thres` for presets. Existing calls that supplied this previously
   ignored argument may now produce different classifications.

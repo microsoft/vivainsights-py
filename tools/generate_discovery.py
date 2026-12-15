@@ -93,7 +93,8 @@ def build_guide(catalogue):
                 f"- **Privacy**: {workflow['privacy']}",
                 "- **Related**: "
                 + ", ".join(f"`{name}()`" for name in workflow["related"]),
-                f"- **R counterpart**: `{workflow['r_function']}()` ({workflow['parity']})",
+                (f"- **R counterpart**: `{workflow['r_function']}()` ({workflow['parity']})"
+                 if workflow["r_function"] else "- **R counterpart**: None (Python only)"),
                 "",
                 "```python",
                 "import vivainsights as vi",

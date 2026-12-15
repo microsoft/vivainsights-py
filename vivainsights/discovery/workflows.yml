@@ -384,6 +384,25 @@ workflows:
     r_function: create_odds_ratios
     parity: partial
 
+  - id: copilot-glint
+    task: Compare Glint sentiment across Copilot usage segments
+    intents:
+      - compare Glint scores by Copilot usage
+      - compare survey favourability against a fixed reference group
+    python_function: copilot_usage_glint_sentiment
+    input_grain: Weekly person query and one survey wave per call
+    required_columns: [PersonId, MetricDate, Glint_Item, Score]
+    selected_columns: [metric]
+    privacy: Apply respondent thresholds separately to means and non-neutral comparisons. Review disclosure policy before sharing.
+    returns: Segment means, respondent counts, odds ratios and confidence intervals
+    return_types: []
+    example: vi.copilot_usage_glint_sentiment(usage, survey, survey_date="2026-04-06", metric="Total Copilot actions taken")
+    runnable: false
+    documentation: https://microsoft.github.io/vivainsights-py/_api/vivainsights.copilot_usage_glint_sentiment.html
+    related: [identify_usage_segments]
+    r_function: null
+    parity: python_only
+
   - id: rank-correlation
     task: Measure association between two metrics
     intents:

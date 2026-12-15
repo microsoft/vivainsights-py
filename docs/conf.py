@@ -68,7 +68,6 @@ exclude_patterns = [
     'autosummary_collapsible.rst',
     'collapsible_examples.rst',
     'collapsible_template.md',
-    'copilot_usage_glint_sentiment.ipynb',
     'setup.rst',
     'test_dropdown.rst',
 ]

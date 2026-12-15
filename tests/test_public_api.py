@@ -15,6 +15,7 @@ EXPECTED_PUBLIC_FUNCTIONS = frozenset(
         "create_line",
         "create_lorenz",
         "create_odds_ratios",
+        "copilot_usage_glint_sentiment",
         "create_radar",
         "create_rank",
         "create_sankey",
