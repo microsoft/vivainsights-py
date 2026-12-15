@@ -573,11 +573,11 @@ workflows:
     python_function: identify_holidayweeks
     input_grain: Person-period query
     required_columns: [MetricDate]
-    selected_columns: []
+    selected_columns: [metric]
     privacy: Weekly aggregates only; apply disclosure policy before sharing.
     returns: Text summary, plot, flagged weeks, or cleaned data
     return_types: [text, plot, holidayweeks_data, cleaned_data, labelled_data]
-    example: vi.identify_holidayweeks(vi.load_pq_data(), sd=1, return_type="text")
+    example: vi.identify_holidayweeks(vi.load_pq_data(), metric="Meeting_hours", sd=1, return_type="text")
     runnable: true
     documentation: https://microsoft.github.io/vivainsights-py/_api/vivainsights.identify_holidayweeks.html
     related: [identify_inactiveweeks, identify_outlier]
