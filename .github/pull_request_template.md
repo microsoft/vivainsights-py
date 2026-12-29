@@ -15,6 +15,10 @@ The changes made in this PR are:
 
 ## Adding new features
 
+- [ ] New public functions follow comparable package APIs for naming, argument names, defaults and `return_type`. Explain any departures below.
+- [ ] Each function has one clear purpose. Independent steps use existing functions or separate helpers, with a worked example showing how they fit together.
+- [ ] The interface works beyond the motivating example where appropriate. Explain any fixed input schema, grouping or other domain constraint.
+- [ ] Include a runnable example with required inputs and representative output (a table or screenshot where useful).
 - [ ] New module has corresponding test file
 - [ ] `vivainsights/__init__.py` is updated
 

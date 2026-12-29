@@ -1,8 +1,8 @@
 # Unreleased
 
-- Add `copilot_usage_glint_sentiment()` and a worked notebook comparing
-  Glint responses across pre-survey usage segments with a fixed reference
-  and separate respondent thresholds for means and odds ratios.
+- Add `analyze_glint_odds()` for binary and proportional odds comparisons
+  across analyst-defined groups. The worked example builds on Ben Tankus's
+  Copilot and Glint analysis and shows how to prepare usage segments separately.
 
 - Clarify the 12-week and 4-week usage-segment definitions and honour
   `power_thres` for presets. Existing calls that supplied this previously

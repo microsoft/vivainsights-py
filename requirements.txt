@@ -2,11 +2,12 @@ seaborn
 pandas
 matplotlib
 matplotlib-inline
-scipy
+scipy>=1.6
 numpy
 igraph
 plotly
 scikit-learn
+statsmodels>=0.13
 setuptools
 adjustText
 importlib-metadata; python_version < "3.8"
