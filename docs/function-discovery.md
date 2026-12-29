@@ -33,6 +33,7 @@ locale, so they are passed explicitly through arguments such as `metric` and
 | Visualize movement between two categorical states | `create_sankey()` | Plotly Sankey figure |
 | Rank predictors of a binary outcome | `create_IV()` | `plot`, `summary`, `IV`, `list`, `plot-WOE` |
 | Calculate odds ratios for an outcome | `create_odds_ratios()` | `table`, `plot` |
+| Compare Glint response odds across groups | `analyze_glint_odds()` | `table`, `plot`, `summary` |
 | Measure association between two metrics | `xicor()` | Correlation coefficient |
 | Reshape a person query for survival analysis | `create_survival_prep()` | Person-level DataFrame with time and event columns |
 | Estimate time until an event occurs | `create_survival()` | `plot`, `table` |
@@ -363,6 +364,23 @@ vi.create_IV(data, predictors=["Emails_sent", "Collaboration_hours"], outcome="I
 import vivainsights as vi
 
 vi.create_odds_ratios(data, ord_metrics=["Emails_sent"], metric="IsHighUsage", return_type="table")
+```
+
+### Compare Glint response odds across groups
+
+- **Function**: [`analyze_glint_odds()`](https://microsoft.github.io/vivainsights-py/_api/vivainsights.analyze_glint_odds.html)
+- **Use when**: compare Glint scores by Copilot usage; compare survey favourability against a fixed reference group; fit a proportional odds model to ordinal survey responses
+- **Input**: One Glint survey wave with one response per person and item and a preassigned group
+- **Columns**: fixed: `PersonId`; selected: `hrvar`, `item`, `score`, `controls`
+- **Returns**: Odds ratios and confidence intervals, forest plot or descriptive summary
+- **Privacy**: Use authorised survey data and check group sizes and disclosure policy before sharing results.
+- **Related**: `identify_usage_segments()`
+- **R counterpart**: None (Python only)
+
+```python
+import vivainsights as vi
+
+vi.analyze_glint_odds(data, hrvar="Organization", reference="Sales", return_type="table")
 ```
 
 ### Measure association between two metrics

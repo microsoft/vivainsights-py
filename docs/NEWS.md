@@ -1,5 +1,9 @@
 # Unreleased
 
+- Add `analyze_glint_odds()` for binary and proportional odds comparisons
+  across analyst-defined groups. The worked example builds on Ben Tankus's
+  Copilot and Glint analysis and shows how to prepare usage segments separately.
+
 - Clarify the 12-week and 4-week usage-segment definitions and honour
   `power_thres` for presets. Existing calls that supplied this previously
   ignored argument may now produce different classifications.

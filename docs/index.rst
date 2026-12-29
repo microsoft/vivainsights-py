@@ -28,6 +28,7 @@ Also check out our package cheat sheet for a quick glimpse of what **vivainsight
    r-python-parity.md
    demo-vivainsights-py
    demo-create_odds_ratios
+   copilot_usage_glint_sentiment
    demo-create_survival
    demo-create_radar
 

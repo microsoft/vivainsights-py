@@ -67,6 +67,8 @@ Advanced Analytics Visualizations
      - Calculate Information Value (IV) and Weight of Evidence (WOE) for predictors.
    * - :doc:`vivainsights.create_odds_ratios <_api/vivainsights.create_odds_ratios>`
      - Calculate odds ratios for ordinal metrics against a specified outcome.
+   * - :doc:`vivainsights.analyze_glint_odds <_api/vivainsights.analyze_glint_odds>`
+     - Compare Glint responses across groups using binary or proportional odds.
 
 .. _ref-analysis:
 

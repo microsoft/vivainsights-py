@@ -384,6 +384,26 @@ workflows:
     r_function: create_odds_ratios
     parity: partial
 
+  - id: glint-odds
+    task: Compare Glint response odds across groups
+    intents:
+      - compare Glint scores by Copilot usage
+      - compare survey favourability against a fixed reference group
+      - fit a proportional odds model to ordinal survey responses
+    python_function: analyze_glint_odds
+    input_grain: One Glint survey wave with one response per person and item and a preassigned group
+    required_columns: [PersonId]
+    selected_columns: [hrvar, item, score, controls]
+    privacy: Use authorised survey data and check group sizes and disclosure policy before sharing results.
+    returns: Odds ratios and confidence intervals, forest plot or descriptive summary
+    return_types: [table, plot, summary]
+    example: vi.analyze_glint_odds(data, hrvar="Organization", reference="Sales", return_type="table")
+    runnable: false
+    documentation: https://microsoft.github.io/vivainsights-py/_api/vivainsights.analyze_glint_odds.html
+    related: [identify_usage_segments]
+    r_function: null
+    parity: python_only
+
   - id: rank-correlation
     task: Measure association between two metrics
     intents:
